@@ -143,4 +143,94 @@ class DevRepository {
     final res = await _dio.get('/dev-app/activity', queryParameters: {'limit': 50});
     return _listFrom(res.data);
   }
+
+  // ─── Work Sessions ───
+
+  Future<Map<String, dynamic>> fetchCurrentWorkSession() async {
+    final res = await _dio.get('/development/work-sessions/current');
+    final d = _unwrap(res.data);
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  }
+
+  Future<Map<String, dynamic>> startWorkSession({
+    int? projectId,
+    int? taskId,
+    String? notes,
+  }) async {
+    final res = await _dio.post('/development/work-sessions/start', data: {
+      'projectId': ?projectId,
+      'taskId': ?taskId,
+      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+    });
+    final d = _unwrap(res.data);
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  }
+
+  Future<Map<String, dynamic>> pauseWorkSession({String? reason}) async {
+    final res = await _dio.post('/development/work-sessions/pause', data: {
+      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+    });
+    final d = _unwrap(res.data);
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  }
+
+  Future<Map<String, dynamic>> resumeWorkSession({String? note}) async {
+    final res = await _dio.post('/development/work-sessions/resume', data: {
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+    });
+    final d = _unwrap(res.data);
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  }
+
+  Future<Map<String, dynamic>> completeWorkSession({String? notes}) async {
+    final res = await _dio.post('/development/work-sessions/complete', data: {
+      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+    });
+    final d = _unwrap(res.data);
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  }
+
+  Future<List<Map<String, dynamic>>> fetchWorkSessionHistory({
+    int page = 1,
+    int limit = 20,
+  }) async {
+    final res = await _dio.get('/development/work-sessions/history', queryParameters: {
+      'page': page,
+      'limit': limit,
+    });
+    return _listFrom(res.data);
+  }
+
+  // ─── Development Overtime ───
+
+  Future<List<Map<String, dynamic>>> fetchDevOvertime({String? status}) async {
+    final res = await _dio.get('/development/overtime', queryParameters: {
+      'limit': 50,
+      if (status != null && status.isNotEmpty) 'status': status,
+    });
+    return _listFrom(res.data);
+  }
+
+  Future<Map<String, dynamic>> fetchDevOvertimeDetail(int id) async {
+    final res = await _dio.get('/development/overtime/$id');
+    final d = _unwrap(res.data);
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  }
+
+  Future<Map<String, dynamic>> applyDevOvertime(Map<String, dynamic> body) async {
+    final res = await _dio.post('/development/overtime', data: body);
+    final d = _unwrap(res.data);
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  }
+
+  Future<void> cancelDevOvertime(
+    int id, {
+    required String reason,
+    String? remarks,
+  }) async {
+    await _dio.post('/development/overtime/$id/cancel', data: {
+      'reason': reason,
+      if (remarks != null && remarks.trim().isNotEmpty) 'remarks': remarks.trim(),
+    });
+  }
 }

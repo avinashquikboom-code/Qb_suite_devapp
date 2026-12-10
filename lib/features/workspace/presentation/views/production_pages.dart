@@ -536,6 +536,14 @@ class ProductionHomePage extends ConsumerWidget {
   }
 }
 
+class ProductionAttendanceCard extends ConsumerWidget {
+  const ProductionAttendanceCard({super.key, required this.status});
+  final Map<String, dynamic> status;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      _AttendanceCard(status: status);
+}
+
 class _AttendanceCard extends ConsumerStatefulWidget {
   const _AttendanceCard({required this.status});
   final Map<String, dynamic> status;

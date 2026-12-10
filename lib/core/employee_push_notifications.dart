@@ -29,7 +29,7 @@ class EmployeePushNotifications {
   static const _channel = AndroidNotificationChannel(
     'quikboom_notifications',
     'QB Suite Notifications',
-    description: 'Attendance and work updates',
+    description: 'Development tasks, projects, and work updates',
     importance: Importance.high,
   );
 
@@ -88,7 +88,7 @@ class EmployeePushNotifications {
       }
       _initialized = true;
     } catch (error) {
-      debugPrint('[FCM][Production] Initialization failed: $error');
+      debugPrint('[FCM][Development] Initialization failed: $error');
     }
   }
 
@@ -108,7 +108,7 @@ class EmployeePushNotifications {
       final token = await FirebaseMessaging.instance.getToken();
       if (token != null && token.isNotEmpty) await _register(dio, token);
     } catch (error) {
-      debugPrint('[FCM][Production] Token registration failed: $error');
+      debugPrint('[FCM][Development] Token registration failed: $error');
     }
     final pending = _pendingWorkId;
     if (pending != null) {
@@ -135,7 +135,7 @@ class EmployeePushNotifications {
         await dio.delete('/notifications/device-token', data: {'token': token});
       }
     } catch (error) {
-      debugPrint('[FCM][Production] Token unregister failed: $error');
+      debugPrint('[FCM][Development] Token unregister failed: $error');
     }
     _dio = null;
   }
@@ -213,7 +213,7 @@ class EmployeePushNotifications {
         MaterialPageRoute<void>(builder: (_) => ProductionTaskPage(task: task)),
       );
     } catch (error) {
-      debugPrint('[FCM][Production] Could not open task $workId: $error');
+      debugPrint('[FCM][Development] Could not open task $workId: $error');
       if (navigator.mounted) {
         GoRouter.of(navigator.context).go('/notifications');
       }

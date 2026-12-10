@@ -111,10 +111,8 @@ class AppSplashScreen extends StatelessWidget {
   const AppSplashScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => const Scaffold(
-    backgroundColor: Colors.white,
-    body: QbSplashBody(),
-  );
+  Widget build(BuildContext context) =>
+      const Scaffold(backgroundColor: Colors.white, body: QbSplashBody());
 }
 
 class QbSplashBody extends StatelessWidget {
@@ -144,12 +142,15 @@ class QbSplashBody extends StatelessWidget {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(28),
-                child: Image.asset('assets/images/app_logo.png', fit: BoxFit.contain),
+                child: Image.asset(
+                  'assets/images/app_logo.png',
+                  fit: BoxFit.contain,
+                ),
               ),
             ),
             const SizedBox(height: 24),
             Text(
-              'QB Suite Production',
+              'QB Suite Development',
               style: AppTypography.inter(
                 fontSize: 26,
                 fontWeight: FontWeight.w700,

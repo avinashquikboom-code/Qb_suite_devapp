@@ -39,7 +39,7 @@ class _NotificationsViewState extends ConsumerState<NotificationsView> {
       final response = await ref
           .read(dioProvider)
           .get<Object?>(
-            '/notifications',
+            '/dev-app/notifications',
             queryParameters: {'page': 1, 'limit': 50},
           );
       final body = response.data;
@@ -85,7 +85,7 @@ class _NotificationsViewState extends ConsumerState<NotificationsView> {
     if (busy) return;
     setState(() => busy = true);
     try {
-      await ref.read(dioProvider).patch<Object?>('/notifications/read-all');
+      await ref.read(dioProvider).patch<Object?>('/dev-app/notifications/read-all');
       if (mounted) {
         setState(
           () => rows = rows.map((row) => {...row, 'isRead': true}).toList(),
@@ -106,7 +106,7 @@ class _NotificationsViewState extends ConsumerState<NotificationsView> {
     final id = row['id']?.toString();
     if (id != null && unread(row)) {
       try {
-        await ref.read(dioProvider).patch<Object?>('/notifications/$id/read');
+        await ref.read(dioProvider).patch<Object?>('/dev-app/notifications/$id/read');
         if (mounted) {
           setState(
             () => rows = rows

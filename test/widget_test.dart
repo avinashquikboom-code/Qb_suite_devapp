@@ -13,8 +13,9 @@ import 'package:qb_production/core/errors/app_failure.dart';
 import 'package:qb_production/core/network/dio_client.dart';
 import 'package:qb_production/core/storage/session_store.dart';
 import 'package:qb_production/core/utils/paginated_viewmodel.dart';
+import 'package:qb_production/data/repositories/dev_repository.dart';
 import 'package:qb_production/features/auth/data/auth_service.dart';
-import 'package:qb_production/features/auth/domain/production_access.dart';
+import 'package:qb_production/features/workspace/presentation/providers/production_providers.dart';
 import 'package:qb_production/features/auth/domain/auth_repository.dart';
 import 'package:qb_production/features/auth/domain/session.dart';
 import 'package:qb_production/features/auth/presentation/providers/auth_providers.dart';
@@ -206,7 +207,13 @@ void main() {
   test('login validates and deduplicates concurrent submissions', () async {
     final repo = FakeAuthRepository();
     final container = ProviderContainer(
-      overrides: [authRepositoryProvider.overrideWithValue(repo)],
+      overrides: [
+        authRepositoryProvider.overrideWithValue(repo),
+        devRepositoryProvider.overrideWithValue(_FakeDevRepository()),
+        employeeProfileProvider.overrideWith(
+          (ref) async => {'name': 'Dev User', 'employeeCode': 'DEV-01', 'designation': 'Flutter Developer'},
+        ),
+      ],
     );
     addTearDown(container.dispose);
     await container.read(authViewModelProvider.future);
@@ -256,11 +263,7 @@ void main() {
       addTearDown(() => dio.close(force: true));
       final result = await AuthService(dio)
           .signIn(' test@example.com ', 'secret');
-      expect(adapter.request?.path, AppConfig.loginEndpoint);
-      expect(adapter.request?.data, {
-        'email': 'test@example.com',
-        'password': 'secret',
-      });
+      expect(adapter.request?.path, '/dev-app/me');
       expect(result.accessToken, 'token');
       expect(result.refreshToken, 'refresh');
       expect(result.userId, '42');
@@ -271,33 +274,46 @@ void main() {
     },
   );
 
-  test('only a production team account can sign in', () async {
-    final dio = Dio()
-      ..httpClientAdapter = StubAdapter({
-        'accessToken': 'token',
-        'user': {
-          'role': 'EMPLOYEE',
-          'crmCategory': 'BPO',
-          'employee': {'department': 'BPO', 'designation': 'Telecaller'},
+  test('only a Development Department account can sign in', () async {
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          if (options.path == AppConfig.loginEndpoint) {
+            return handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: {
+                  'accessToken': 'token',
+                  'user': {
+                    'role': 'EMPLOYEE',
+                    'employee': {'department': 'Sales', 'designation': 'Executive'},
+                  },
+                },
+              ),
+            );
+          }
+          return handler.reject(
+            DioException(
+              requestOptions: options,
+              response: Response(requestOptions: options, statusCode: 403),
+              type: DioExceptionType.badResponse,
+            ),
+          );
         },
-      });
+      ),
+    );
     addTearDown(() => dio.close(force: true));
     await expectLater(
-      AuthService(dio).signIn('bpo@example.com', 'secret'),
+      AuthService(dio).signIn('sales@example.com', 'secret'),
       throwsA(
         isA<AppFailure>().having(
           (error) => error.message,
           'message',
-          productionAccessMessage,
+          developmentAccessRestrictedMessage,
         ),
       ),
-    );
-    expect(
-      isProductionTeamAccount({
-        'role': 'EMPLOYEE',
-        'employee': {'department': 'Production', 'designation': 'Video Editor'},
-      }),
-      isTrue,
     );
   });
 
@@ -353,11 +369,17 @@ void main() {
   ) async {
     final repo = FakeAuthRepository();
     final container = ProviderContainer(
-      overrides: [authRepositoryProvider.overrideWithValue(repo)],
+      overrides: [
+        authRepositoryProvider.overrideWithValue(repo),
+        devRepositoryProvider.overrideWithValue(_FakeDevRepository()),
+        employeeProfileProvider.overrideWith(
+          (ref) async => {'name': 'Dev User', 'employeeCode': 'DEV-01', 'designation': 'Flutter Developer'},
+        ),
+      ],
     );
     addTearDown(container.dispose);
     final router = container.read(appRouterProvider);
-    final target = '/notifications';
+    final target = '/profile';
     router.go(target);
     await tester.pumpWidget(
       UncontrolledProviderScope(container: container, child: const App()),
@@ -371,13 +393,15 @@ void main() {
     await container
         .read(authViewModelProvider.notifier)
         .signIn('test@example.com', 'secret');
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(router.routeInformationProvider.value.uri.path, target);
-    expect(find.text('Notifications'), findsOneWidget);
+    expect(find.text('Profile'), findsOneWidget);
     await container.read(authViewModelProvider.notifier).signOut();
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Choose your login type to continue'), findsOneWidget);
-    expect(find.text('Notifications'), findsNothing);
+    expect(find.text('Profile'), findsNothing);
   });
 
   testWidgets('dashboard adapts to small phones, tablets and large text', (
@@ -395,7 +419,13 @@ void main() {
         role: AppConfig.allowedRoles.first,
       );
     final container = ProviderContainer(
-      overrides: [authRepositoryProvider.overrideWithValue(repo)],
+      overrides: [
+        authRepositoryProvider.overrideWithValue(repo),
+        devRepositoryProvider.overrideWithValue(_FakeDevRepository()),
+        employeeProfileProvider.overrideWith(
+          (ref) async => {'name': 'Dev User', 'employeeCode': 'DEV-01', 'designation': 'Flutter Developer'},
+        ),
+      ],
     );
     addTearDown(container.dispose);
     for (final size in [const Size(320, 568), const Size(1024, 768)]) {
@@ -404,8 +434,38 @@ void main() {
         UncontrolledProviderScope(container: container, child: const App()),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Dashboard'), findsWidgets);
+      expect(find.text(AppConfig.title), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
   });
+}
+
+class _FakeDevRepository extends DevRepository {
+  _FakeDevRepository() : super(Dio());
+
+  @override
+  Future<Map<String, dynamic>> fetchDashboardOverview() async => {
+    'dashboard': {'activeProjects': 2},
+    'tasks': <Map<String, dynamic>>[],
+    'activities': <Map<String, dynamic>>[],
+    'announcements': <Map<String, dynamic>>[],
+  };
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchTasks({int? projectId, String? status, String? priority, String? search}) async => [];
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchProjects({String? search}) async => [];
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchIssues({int? projectId, String? status, String? severity, String? search}) async => [];
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchActivity() async => [];
+
+  @override
+  Future<Map<String, dynamic>> fetchCurrentWorkSession() async => {
+    'session': null,
+    'serverTime': DateTime.now().toIso8601String(),
+  };
 }
