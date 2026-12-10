@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/errors/app_failure.dart';
 import '../../core/network/dio_client.dart';
 
 final devRepositoryProvider = Provider<DevRepository>((ref) {
@@ -10,6 +11,16 @@ final devRepositoryProvider = Provider<DevRepository>((ref) {
 class DevRepository {
   DevRepository(this._dio);
   final Dio _dio;
+
+  Future<T> _guard<T>(Future<T> Function() fn) async {
+    try {
+      return await fn();
+    } on DioException catch (error) {
+      throw error.error is AppFailure
+          ? error.error as AppFailure
+          : AppFailure.fromDio(error);
+    }
+  }
 
   dynamic _unwrap(dynamic body) {
     if (body is Map && body.containsKey('data')) return body['data'];
@@ -21,18 +32,34 @@ class DevRepository {
     if (d is List) {
       return d.map((e) => Map<String, dynamic>.from(e as Map)).toList();
     }
+    if (d is Map && d['items'] is List) {
+      return (d['items'] as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+    }
     if (d is Map && d['data'] is List) {
-      return (d['data'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      return (d['data'] as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
     }
     return [];
   }
 
-  Future<Map<String, dynamic>> fetchDashboardOverview() async {
+  Future<Map<String, dynamic>> fetchDashboardOverview() => _guard(() async {
+    final dashFuture = _dio.get('/dev-app/dashboard');
+    final tasksFuture = _dio.get('/dev-app/tasks');
+    final activityFuture = _dio
+        .get('/dev-app/activity', queryParameters: {'limit': 15})
+        .catchError((_) => Response(requestOptions: RequestOptions()));
+    final announcementsFuture = _dio
+        .get('/hrm/announcements')
+        .catchError((_) => Response(requestOptions: RequestOptions()));
+
     final results = await Future.wait([
-      _dio.get('/dev-app/dashboard').catchError((_) => Response(requestOptions: RequestOptions())),
-      _dio.get('/dev-app/tasks').catchError((_) => Response(requestOptions: RequestOptions())),
-      _dio.get('/dev-app/activity', queryParameters: {'limit': 15}).catchError((_) => Response(requestOptions: RequestOptions())),
-      _dio.get('/hrm/announcements').catchError((_) => Response(requestOptions: RequestOptions())),
+      dashFuture,
+      tasksFuture,
+      activityFuture,
+      announcementsFuture,
     ]);
     final dash = _unwrap(results[0].data);
     final tasks = _listFrom(results[1].data);
@@ -44,40 +71,117 @@ class DevRepository {
       'activities': activities,
       'announcements': announcements,
     };
-  }
+  });
 
   Future<List<Map<String, dynamic>>> fetchTasks({
     int? projectId,
     String? status,
     String? priority,
     String? search,
-  }) async {
+    String? scope,
+    String? sortBy,
+  }) => _guard(() async {
     final res = await _dio.get('/dev-app/tasks', queryParameters: {
       'projectId': ?projectId,
       if (status != null && status.isNotEmpty) 'status': status,
       if (priority != null && priority.isNotEmpty) 'priority': priority,
       if (search != null && search.isNotEmpty) 'search': search,
+      if (scope != null && scope.isNotEmpty) 'scope': scope,
+      if (sortBy != null && sortBy.isNotEmpty) 'sortBy': sortBy,
     });
     return _listFrom(res.data);
-  }
+  });
 
-  Future<Map<String, dynamic>> fetchTaskDetail(int taskId) async {
+  Future<Map<String, dynamic>> fetchTaskDetail(int taskId) => _guard(() async {
     final res = await _dio.get('/dev-app/tasks/$taskId');
     final d = _unwrap(res.data);
     return d is Map ? Map<String, dynamic>.from(d) : {};
-  }
+  });
 
-  Future<void> updateTask(int taskId, {String? status, int? progressPercent, String? notes}) async {
-    await _dio.patch('/dev-app/tasks/$taskId', data: {
-      'status': ?status,
-      'progressPercent': ?progressPercent,
-      'notes': ?notes,
+  Future<Map<String, dynamic>> createTask({
+    required int projectId,
+    required String title,
+    String? description,
+    String? category,
+    String? priority,
+    int? assignedEmployeeId,
+    String? startDate,
+    String? dueDate,
+    double? estimatedHours,
+    String? notes,
+  }) => _guard(() async {
+    final res = await _dio.post('/dev-app/tasks', data: {
+      'projectId': projectId,
+      'title': title.trim(),
+      if (description != null && description.trim().isNotEmpty)
+        'description': description.trim(),
+      if (category != null && category.isNotEmpty) 'category': category,
+      if (priority != null && priority.isNotEmpty) 'priority': priority,
+      'assignedEmployeeId': ?assignedEmployeeId,
+      if (startDate != null && startDate.isNotEmpty) 'startDate': startDate,
+      if (dueDate != null && dueDate.isNotEmpty) 'dueDate': dueDate,
+      'estimatedHours': ?estimatedHours,
+      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      'source': 'DEV_APP',
     });
-  }
+    final d = _unwrap(res.data);
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  });
 
-  Future<void> addTaskComment(int taskId, String comment) async {
+  Future<List<Map<String, dynamic>>> fetchTeamMembers() => _guard(() async {
+    final res = await _dio.get('/dev-app/team-members');
+    return _listFrom(res.data);
+  });
+
+  Future<void> updateTask(int taskId, {String? status, int? progressPercent, String? notes}) =>
+      _guard(() async {
+        await _dio.patch('/dev-app/tasks/$taskId', data: {
+          'status': ?status,
+          'progressPercent': ?progressPercent,
+          'notes': ?notes,
+        });
+      });
+
+  Future<void> addTaskComment(int taskId, String comment) => _guard(() async {
     await _dio.post('/dev-app/tasks/$taskId/comments', data: {'comment': comment});
-  }
+  });
+
+  Future<Map<String, dynamic>> assignTask(
+    int taskId, {
+    required int assignedEmployeeId,
+    String? reason,
+    String? notes,
+  }) => _guard(() async {
+    final res = await _dio.post('/development/tasks/$taskId/assign', data: {
+      'assignedEmployeeId': assignedEmployeeId,
+      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+    });
+    final d = _unwrap(res.data);
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  });
+
+  Future<Map<String, dynamic>> transferTask(
+    int taskId, {
+    required int newAssigneeId,
+    required String reason,
+    String? notes,
+  }) => _guard(() async {
+    final res = await _dio.post('/development/tasks/$taskId/transfer', data: {
+      'newAssigneeId': newAssigneeId,
+      'reason': reason.trim(),
+      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+    });
+    final d = _unwrap(res.data);
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  });
+
+  Future<List<Map<String, dynamic>>> fetchTaskAssignmentHistory(int taskId) =>
+      _guard(() async {
+        final res =
+            await _dio.get('/development/tasks/$taskId/assignment-history');
+        return _listFrom(res.data);
+      });
 
   Future<List<Map<String, dynamic>>> fetchProjects({String? search}) async {
     final res = await _dio.get('/dev-app/projects', queryParameters: {
@@ -92,26 +196,42 @@ class DevRepository {
     return d is Map ? Map<String, dynamic>.from(d) : {};
   }
 
+  Future<Map<String, dynamic>> fetchIssueStats() => _guard(() async {
+    final res = await _dio.get('/development/issues/stats');
+    final d = _unwrap(res.data);
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  });
+
   Future<List<Map<String, dynamic>>> fetchIssues({
     int? projectId,
     String? status,
     String? severity,
+    String? priority,
+    String? issueType,
+    String? scope,
     String? search,
-  }) async {
-    final res = await _dio.get('/dev-app/issues', queryParameters: {
+    int? page,
+    int limit = 25,
+  }) => _guard(() async {
+    final res = await _dio.get('/development/issues', queryParameters: {
       'projectId': ?projectId,
       if (status != null && status.isNotEmpty) 'status': status,
       if (severity != null && severity.isNotEmpty) 'severity': severity,
+      if (priority != null && priority.isNotEmpty) 'priority': priority,
+      if (issueType != null && issueType.isNotEmpty) 'issueType': issueType,
+      if (scope != null && scope.isNotEmpty) 'scope': scope,
       if (search != null && search.isNotEmpty) 'search': search,
+      'page': ?page,
+      if (page != null) 'limit': limit,
     });
     return _listFrom(res.data);
-  }
+  });
 
-  Future<Map<String, dynamic>> fetchIssueDetail(int issueId) async {
-    final res = await _dio.get('/dev-app/issues/$issueId');
+  Future<Map<String, dynamic>> fetchIssueDetail(int issueId) => _guard(() async {
+    final res = await _dio.get('/development/issues/$issueId');
     final d = _unwrap(res.data);
     return d is Map ? Map<String, dynamic>.from(d) : {};
-  }
+  });
 
   Future<void> createIssue({
     required int projectId,
@@ -120,20 +240,108 @@ class DevRepository {
     String? reproductionSteps,
     required String severity,
     required String priority,
-  }) async {
+    String? issueType,
+    int? relatedTaskId,
+    String? expectedResult,
+    String? actualResult,
+    String? notes,
+    List<Map<String, dynamic>>? attachmentsJson,
+  }) => _guard(() async {
     await _dio.post('/dev-app/issues', data: {
       'projectId': projectId,
       'title': title,
       if (description != null && description.isNotEmpty) 'description': description,
-      if (reproductionSteps != null && reproductionSteps.isNotEmpty) 'reproductionSteps': reproductionSteps,
+      if (reproductionSteps != null && reproductionSteps.isNotEmpty)
+        'reproductionSteps': reproductionSteps,
       'severity': severity,
       'priority': priority,
+      if (issueType != null && issueType.isNotEmpty) 'issueType': issueType,
+      'relatedTaskId': ?relatedTaskId,
+      if (expectedResult != null && expectedResult.isNotEmpty)
+        'expectedResult': expectedResult,
+      if (actualResult != null && actualResult.isNotEmpty)
+        'actualResult': actualResult,
+      if (notes != null && notes.isNotEmpty) 'notes': notes,
+      'attachmentsJson': ?attachmentsJson,
     });
-  }
+  });
 
-  Future<void> updateIssueStatus(int issueId, String status) async {
-    await _dio.patch('/dev-app/issues/$issueId', data: {'status': status});
-  }
+  Future<Map<String, dynamic>> uploadAttachmentFile({
+    required String filePath,
+    required String fileName,
+  }) => _guard(() async {
+    final form = FormData.fromMap({
+      'file': await MultipartFile.fromFile(filePath, filename: fileName),
+    });
+    final res = await _dio.post('/development/attachments', data: form);
+    final d = _unwrap(res.data);
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  });
+
+  Future<void> addIssueAttachments(int issueId, List<Map<String, dynamic>> attachments) =>
+      _guard(() async {
+        await _dio.post('/development/issues/$issueId/attachments',
+            data: {'attachments': attachments});
+      });
+
+  Future<String> getSignedAttachmentUrl(String key) => _guard(() async {
+    final res = await _dio.get('/development/attachments/signed-url',
+        queryParameters: {'key': key});
+    final d = _unwrap(res.data);
+    if (d is Map && d['url'] != null) return d['url'].toString();
+    return '';
+  });
+
+  Future<Map<String, dynamic>> assignIssue(
+    int issueId, {
+    required int assignedToId,
+    String? notes,
+    String? dueDate,
+  }) => _guard(() async {
+    final res = await _dio.post('/development/issues/$issueId/assign', data: {
+      'assignedToId': assignedToId,
+      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      if (dueDate != null && dueDate.isNotEmpty) 'dueDate': dueDate,
+    });
+    final d = _unwrap(res.data);
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  });
+
+  Future<void> reviewFeatureRequest(
+    int issueId, {
+    required String decision,
+    String? reason,
+  }) => _guard(() async {
+    await _dio.post('/development/issues/$issueId/feature-review', data: {
+      'decision': decision,
+      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+    });
+  });
+
+  Future<Map<String, dynamic>> convertIssueToTask(
+    int issueId, {
+    int? assignedEmployeeId,
+    String? priority,
+    String? dueDate,
+    String? notes,
+  }) => _guard(() async {
+    final res = await _dio.post('/dev-app/issues/$issueId/convert-to-task', data: {
+      'assignedEmployeeId': ?assignedEmployeeId,
+      if (priority != null && priority.isNotEmpty) 'priority': priority,
+      if (dueDate != null && dueDate.isNotEmpty) 'dueDate': dueDate,
+      if (notes != null && notes.isNotEmpty) 'notes': notes,
+    });
+    final d = _unwrap(res.data);
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  });
+
+  Future<void> updateIssueStatus(int issueId, String status, {String? notes}) =>
+      _guard(() async {
+        await _dio.patch('/development/issues/$issueId/status', data: {
+          'status': status,
+          if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+        });
+      });
 
   Future<void> addIssueComment(int issueId, String comment) async {
     await _dio.post('/dev-app/issues/$issueId/comments', data: {'comment': comment});
@@ -146,17 +354,17 @@ class DevRepository {
 
   // ─── Work Sessions ───
 
-  Future<Map<String, dynamic>> fetchCurrentWorkSession() async {
+  Future<Map<String, dynamic>> fetchCurrentWorkSession() => _guard(() async {
     final res = await _dio.get('/development/work-sessions/current');
     final d = _unwrap(res.data);
     return d is Map ? Map<String, dynamic>.from(d) : {};
-  }
+  });
 
   Future<Map<String, dynamic>> startWorkSession({
     int? projectId,
     int? taskId,
     String? notes,
-  }) async {
+  }) => _guard(() async {
     final res = await _dio.post('/development/work-sessions/start', data: {
       'projectId': ?projectId,
       'taskId': ?taskId,
@@ -164,73 +372,73 @@ class DevRepository {
     });
     final d = _unwrap(res.data);
     return d is Map ? Map<String, dynamic>.from(d) : {};
-  }
+  });
 
-  Future<Map<String, dynamic>> pauseWorkSession({String? reason}) async {
+  Future<Map<String, dynamic>> pauseWorkSession({String? reason}) => _guard(() async {
     final res = await _dio.post('/development/work-sessions/pause', data: {
       if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
     });
     final d = _unwrap(res.data);
     return d is Map ? Map<String, dynamic>.from(d) : {};
-  }
+  });
 
-  Future<Map<String, dynamic>> resumeWorkSession({String? note}) async {
+  Future<Map<String, dynamic>> resumeWorkSession({String? note}) => _guard(() async {
     final res = await _dio.post('/development/work-sessions/resume', data: {
       if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
     });
     final d = _unwrap(res.data);
     return d is Map ? Map<String, dynamic>.from(d) : {};
-  }
+  });
 
-  Future<Map<String, dynamic>> completeWorkSession({String? notes}) async {
+  Future<Map<String, dynamic>> completeWorkSession({String? notes}) => _guard(() async {
     final res = await _dio.post('/development/work-sessions/complete', data: {
       if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
     });
     final d = _unwrap(res.data);
     return d is Map ? Map<String, dynamic>.from(d) : {};
-  }
+  });
 
   Future<List<Map<String, dynamic>>> fetchWorkSessionHistory({
     int page = 1,
     int limit = 20,
-  }) async {
+  }) => _guard(() async {
     final res = await _dio.get('/development/work-sessions/history', queryParameters: {
       'page': page,
       'limit': limit,
     });
     return _listFrom(res.data);
-  }
+  });
 
   // ─── Development Overtime ───
 
-  Future<List<Map<String, dynamic>>> fetchDevOvertime({String? status}) async {
+  Future<List<Map<String, dynamic>>> fetchDevOvertime({String? status}) => _guard(() async {
     final res = await _dio.get('/development/overtime', queryParameters: {
       'limit': 50,
       if (status != null && status.isNotEmpty) 'status': status,
     });
     return _listFrom(res.data);
-  }
+  });
 
-  Future<Map<String, dynamic>> fetchDevOvertimeDetail(int id) async {
+  Future<Map<String, dynamic>> fetchDevOvertimeDetail(int id) => _guard(() async {
     final res = await _dio.get('/development/overtime/$id');
     final d = _unwrap(res.data);
     return d is Map ? Map<String, dynamic>.from(d) : {};
-  }
+  });
 
-  Future<Map<String, dynamic>> applyDevOvertime(Map<String, dynamic> body) async {
+  Future<Map<String, dynamic>> applyDevOvertime(Map<String, dynamic> body) => _guard(() async {
     final res = await _dio.post('/development/overtime', data: body);
     final d = _unwrap(res.data);
     return d is Map ? Map<String, dynamic>.from(d) : {};
-  }
+  });
 
   Future<void> cancelDevOvertime(
     int id, {
     required String reason,
     String? remarks,
-  }) async {
+  }) => _guard(() async {
     await _dio.post('/development/overtime/$id/cancel', data: {
       'reason': reason,
       if (remarks != null && remarks.trim().isNotEmpty) 'remarks': remarks.trim(),
     });
-  }
+  });
 }

@@ -25,7 +25,9 @@ class AuthService {
       final token = tokens is Map
           ? tokens['accessToken']
           : payload['accessToken'];
-      final refreshToken = tokens is Map ? tokens['refreshToken'] : null;
+      final refreshToken = tokens is Map
+          ? tokens['refreshToken']
+          : payload['refreshToken'];
       if (user is! Map || token is! String || token.trim().isEmpty) {
         throw const AppFailure('Invalid sign-in response.');
       }
@@ -79,6 +81,23 @@ class AuthService {
       return response.statusCode == 200;
     } on DioException {
       return false;
+    }
+  }
+
+  Future<void> signOut({String? refreshToken, String? accessToken}) async {
+    try {
+      await _dio.post<Object?>(
+        '/auth/logout',
+        data: {
+          if (refreshToken != null && refreshToken.isNotEmpty)
+            'refreshToken': refreshToken,
+          if (accessToken != null && accessToken.isNotEmpty)
+            'accessToken': accessToken,
+        },
+        options: Options(extra: {'public': true, 'skipRefresh': true}),
+      );
+    } on DioException {
+      // Best-effort server revocation; caller still clears local session.
     }
   }
 }

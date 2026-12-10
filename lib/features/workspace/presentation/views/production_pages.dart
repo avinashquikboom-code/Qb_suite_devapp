@@ -9,7 +9,9 @@ import '../../../../core/config/app_config.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../data/repositories/dev_repository.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
+import '../../../dev_workspace/presentation/views/dev_work_session_card.dart';
 import '../../../notifications/presentation/views/notifications_view.dart';
 import '../../data/production_api.dart';
 import '../providers/production_providers.dart';
@@ -4041,6 +4043,8 @@ class _AttendanceLogPageState extends ConsumerState<AttendanceLogPage> {
               ),
               const SizedBox(height: 10),
               for (final item in filtered) _attendanceRecord(item),
+              const SizedBox(height: 20),
+              const _AttendanceWorkSessionsSection(),
             ],
           );
         },
@@ -4526,6 +4530,138 @@ class _ErrorCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _AttendanceWorkSessionsSection extends ConsumerWidget {
+  const _AttendanceWorkSessionsSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: ref.read(devRepositoryProvider).fetchWorkSessionHistory(),
+      builder: (context, snapshot) {
+        final rows = snapshot.data ?? const [];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Work Sessions',
+                    style: AppTypography.inter(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${rows.length} Sessions',
+                  style: AppTypography.inter(color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (snapshot.connectionState == ConnectionState.waiting)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(
+                  child: CircularProgressIndicator(color: AppColors.primary),
+                ),
+              )
+            else if (snapshot.hasError)
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Text(
+                  'Unable to load work sessions.',
+                  style: AppTypography.inter(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              )
+            else if (rows.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Text(
+                  'No work sessions recorded yet.',
+                  style: AppTypography.inter(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              )
+            else
+              for (final item in rows) ...[
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            '${formatTimeLocal(item['startTime'])} – ${formatTimeLocal(item['endTime'])}',
+                            style: AppTypography.inter(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const Spacer(),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.lightPrimary,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              item['status']?.toString() ?? '',
+                              style: AppTypography.inter(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.darkPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Worked: ${formatDurationReadable(int.tryParse('${item['accumulatedWorkSeconds']}') ?? 0)}'
+                        '  ·  Paused: ${formatDurationReadable(int.tryParse('${item['accumulatedPauseSeconds']}') ?? 0)}',
+                        style: AppTypography.inter(
+                          fontSize: 12.5,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+          ],
+        );
+      },
     );
   }
 }

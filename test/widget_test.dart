@@ -452,13 +452,30 @@ class _FakeDevRepository extends DevRepository {
   };
 
   @override
-  Future<List<Map<String, dynamic>>> fetchTasks({int? projectId, String? status, String? priority, String? search}) async => [];
+  Future<List<Map<String, dynamic>>> fetchTasks({
+    int? projectId,
+    String? status,
+    String? priority,
+    String? search,
+    String? scope,
+    String? sortBy,
+  }) async => [];
 
   @override
   Future<List<Map<String, dynamic>>> fetchProjects({String? search}) async => [];
 
   @override
-  Future<List<Map<String, dynamic>>> fetchIssues({int? projectId, String? status, String? severity, String? search}) async => [];
+  Future<List<Map<String, dynamic>>> fetchIssues({
+    int? projectId,
+    String? status,
+    String? severity,
+    String? priority,
+    String? issueType,
+    String? scope,
+    String? search,
+    int? page,
+    int limit = 25,
+  }) async => [];
 
   @override
   Future<List<Map<String, dynamic>>> fetchActivity() async => [];

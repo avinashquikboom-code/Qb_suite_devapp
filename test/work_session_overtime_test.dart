@@ -7,15 +7,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _MockDevRepo extends DevRepository {
-  _MockDevRepo({this.sessionPayload, this.overtimeRows = const []})
-      : super(Dio());
+  _MockDevRepo({
+    this.sessionPayload,
+    this.overtimeRows = const [],
+    this.failSession = false,
+  }) : super(Dio());
 
   final Map<String, dynamic>? sessionPayload;
   final List<Map<String, dynamic>> overtimeRows;
+  bool failSession;
 
   @override
-  Future<Map<String, dynamic>> fetchCurrentWorkSession() async =>
-      sessionPayload ?? {'session': null, 'serverTime': DateTime.now().toIso8601String()};
+  Future<Map<String, dynamic>> fetchCurrentWorkSession() async {
+    if (failSession) throw Exception('Server unavailable');
+    return sessionPayload ??
+        {'session': null, 'serverTime': DateTime.now().toIso8601String()};
+  }
 
   @override
   Future<List<Map<String, dynamic>>> fetchDevOvertime({String? status}) async =>
@@ -99,5 +106,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Release deployment'), findsOneWidget);
     expect(find.text('Cancel OT'), findsOneWidget);
+  });
+
+  testWidgets('DevWorkSessionCard shows Retry on API error and recovers on retry',
+      (tester) async {
+    final repo = _MockDevRepo(failSession: true);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          devRepositoryProvider.overrideWithValue(repo),
+        ],
+        child: const MaterialApp(home: Scaffold(body: DevWorkSessionCard())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Retry'), findsOneWidget);
+
+    repo.failSession = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Start Work Session'), findsOneWidget);
   });
 }

@@ -205,7 +205,7 @@ class _LeaveApplicationsScreenState extends ConsumerState<LeaveApplicationsScree
     }).toList();
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(title: Text('Requests & Leaves', style: AppTypography.inter(fontWeight: FontWeight.w700, fontSize: 18))),
+      appBar: AppBar(title: Text('Request Leaves', style: AppTypography.inter(fontWeight: FontWeight.w700, fontSize: 18))),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null && _requests.isEmpty
@@ -1528,8 +1528,52 @@ num _num(Map slip, List<String> keys) {
 }
 
 String _month(Map slip) {
-  final text = '${slip['payPeriod'] ?? slip['month'] ?? slip['period'] ?? ''}'.trim();
-  return text.isEmpty || text == 'null' ? 'Payslip' : text;
+  const monthNames = [
+    '',
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+  final rawMonth = slip['month'];
+  final mInt = int.tryParse('$rawMonth');
+  if (mInt != null && mInt >= 1 && mInt <= 12) {
+    return monthNames[mInt];
+  }
+  final text =
+      '${slip['payPeriod'] ?? slip['monthName'] ?? slip['month'] ?? slip['period'] ?? ''}'
+          .trim();
+  if (text.isEmpty || text == 'null') return 'Payslip';
+
+  // Extract month name if text contains a month word (e.g. "December 2026" -> "December")
+  for (final name in monthNames.skip(1)) {
+    if (text.toLowerCase().contains(name.toLowerCase()) ||
+        text.toLowerCase().contains(name.substring(0, 3).toLowerCase())) {
+      return name;
+    }
+  }
+  // Parse YYYY-MM or MM/YYYY or MM-YYYY
+  final ym = RegExp(r'^(?:\d{4})[-/](\d{1,2})').firstMatch(text);
+  if (ym != null) {
+    final idx = int.tryParse(ym.group(1)!);
+    if (idx != null && idx >= 1 && idx <= 12) return monthNames[idx];
+  }
+  final my = RegExp(r'^(\d{1,2})[-/]\d{4}$').firstMatch(text);
+  if (my != null) {
+    final idx = int.tryParse(my.group(1)!);
+    if (idx != null && idx >= 1 && idx <= 12) return monthNames[idx];
+  }
+  return text.replaceAll(RegExp(r'\d+'), '').trim().isEmpty
+      ? 'Payslip'
+      : text.replaceAll(RegExp(r'\d+'), '').trim();
 }
 
 String _slipDate(Map slip) => _prettyDate(slip['generatedAt'] ?? slip['date'] ?? slip['paidOn'] ?? slip['disbursedOn']);

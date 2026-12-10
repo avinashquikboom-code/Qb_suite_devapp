@@ -13,9 +13,10 @@ import '../../../workspace/presentation/providers/production_providers.dart';
 import '../../../workspace/presentation/views/production_pages.dart';
 import 'dev_work_session_card.dart';
 
-final devDashboardProvider = FutureProvider.autoDispose<Map<String, dynamic>>((ref) {
-  return ref.watch(devRepositoryProvider).fetchDashboardOverview();
-});
+final devDashboardProvider = FutureProvider.autoDispose<Map<String, dynamic>>(
+  (ref) => ref.watch(devRepositoryProvider).fetchDashboardOverview(),
+  retry: (_, _) => null,
+);
 
 class DevDashboardView extends ConsumerWidget {
   const DevDashboardView({super.key, this.onOpenDrawer});
@@ -107,6 +108,7 @@ class DevDashboardView extends ConsumerWidget {
             color: AppColors.primary,
             onRefresh: () {
               ref.invalidate(attendanceProvider);
+              ref.invalidate(currentWorkSessionProvider);
               return ref.refresh(devDashboardProvider.future);
             },
             child: ListView(
@@ -178,11 +180,13 @@ class DevDashboardView extends ConsumerWidget {
                     final activities = (payload['activities'] as List<Map<String, dynamic>>?) ?? [];
                     final announcements = (payload['announcements'] as List<Map<String, dynamic>>?) ?? [];
 
-                    final pending = tasks.where((t) => t['status'] == 'TODO' || t['status'] == 'PENDING').length;
-                    final inProgress = tasks.where((t) => t['status'] == 'IN_PROGRESS').length;
-                    final completed = tasks.where((t) => t['status'] == 'COMPLETED').length;
-                    final highPriority = tasks.where((t) => t['priority'] == 'HIGH' || t['priority'] == 'CRITICAL').length;
-                    final overdue = tasks.where((t) {
+                    final assignedProjects = dash['assignedProjects'] ?? dash['activeProjects'] ?? dash['totalProjects'] ?? 0;
+                    final totalTasks = dash['totalTasks'] ?? tasks.length;
+                    final pending = dash['pendingTasks'] ?? tasks.where((t) => t['status'] == 'TODO' || t['status'] == 'PENDING').length;
+                    final inProgress = dash['inProgressTasks'] ?? tasks.where((t) => t['status'] == 'IN_PROGRESS').length;
+                    final completed = dash['completedTasks'] ?? tasks.where((t) => t['status'] == 'COMPLETED').length;
+                    final highPriority = dash['highPriorityTasks'] ?? tasks.where((t) => t['priority'] == 'HIGH' || t['priority'] == 'CRITICAL').length;
+                    final overdue = dash['overdueTasks'] ?? tasks.where((t) {
                       final d = DateTime.tryParse(t['dueDate']?.toString() ?? '');
                       return d != null && d.isBefore(DateTime.now()) && t['status'] != 'COMPLETED';
                     }).length;
@@ -190,60 +194,197 @@ class DevDashboardView extends ConsumerWidget {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Row(
+                          children: [
+                            Text(
+                              'Workspace Overview',
+                              style: AppTypography.inter(
+                                  fontSize: 15, fontWeight: FontWeight.w800),
+                            ),
+                            const Spacer(),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 9, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: AppColors.lightPrimary,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                'DEV TEAM',
+                                style: AppTypography.inter(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.darkPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
                         GridView.count(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
                           crossAxisCount: 2,
                           crossAxisSpacing: 10,
                           mainAxisSpacing: 10,
-                          childAspectRatio: 1.4,
+                          childAspectRatio: 1.48,
                           children: [
-                            _KpiTile(label: 'Assigned Projects', value: '${dash['activeProjects'] ?? dash['totalProjects'] ?? 0}'),
-                            _KpiTile(label: 'Total Tasks', value: '${tasks.length}'),
-                            _KpiTile(label: 'Pending / To Do', value: '$pending'),
-                            _KpiTile(label: 'In Progress', value: '$inProgress'),
-                            _KpiTile(label: 'Completed', value: '$completed'),
-                            _KpiTile(label: 'Overdue / High', value: '$overdue / $highPriority'),
+                            _KpiTile(
+                              label: 'Assigned Projects',
+                              value: '$assignedProjects',
+                              icon: Remix.folder_3_line,
+                              accent: AppColors.primary,
+                            ),
+                            _KpiTile(
+                              label: 'Total Tasks',
+                              value: '$totalTasks',
+                              icon: Remix.task_line,
+                              accent: const Color(0xFF2563EB),
+                            ),
+                            _KpiTile(
+                              label: 'Pending / To Do',
+                              value: '$pending',
+                              icon: Remix.time_line,
+                              accent: const Color(0xFFD97706),
+                            ),
+                            _KpiTile(
+                              label: 'In Progress',
+                              value: '$inProgress',
+                              icon: Remix.loader_4_line,
+                              accent: const Color(0xFF7C3AED),
+                            ),
+                            _KpiTile(
+                              label: 'Completed',
+                              value: '$completed',
+                              icon: Remix.checkbox_circle_line,
+                              accent: AppColors.darkPrimary,
+                            ),
+                            _KpiTile(
+                              label: 'Overdue / High',
+                              value: '$overdue / $highPriority',
+                              icon: Remix.alarm_warning_line,
+                              accent: AppColors.danger,
+                            ),
                           ],
                         ),
-                        const SizedBox(height: 16),
-                        Text('Recent Project Activities', style: AppTypography.inter(fontSize: 15, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 18),
+                        _SectionHeader(
+                          title: 'Recent Project Activities',
+                          count: activities.length,
+                          icon: Remix.pulse_line,
+                        ),
                         const SizedBox(height: 8),
                         if (activities.isEmpty)
-                          _softBox(child: const Text('No recent project activities.'))
+                          _emptySectionCard(
+                            icon: Remix.history_line,
+                            text: 'No recent project activities yet.',
+                          )
                         else
                           for (final a in activities.take(5))
                             Padding(
                               padding: const EdgeInsets.only(bottom: 8),
                               child: _softBox(
-                                child: Column(
+                                child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text('${a['action']} · ${a['project']?['name'] ?? ''}', style: AppTypography.semiBold.copyWith(fontSize: 13)),
-                                    const SizedBox(height: 2),
-                                    Text('By ${a['actorLabel'] ?? 'Team'}', style: AppTypography.regular.copyWith(fontSize: 12, color: AppColors.textSecondary)),
+                                    Container(
+                                      width: 34,
+                                      height: 34,
+                                      decoration: BoxDecoration(
+                                        color: AppColors.lightPrimary,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: const Icon(Remix.git_commit_line,
+                                          size: 17,
+                                          color: AppColors.darkPrimary),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            '${a['action'] ?? 'Update'} · ${a['project']?['name'] ?? 'Workspace'}',
+                                            style: AppTypography.inter(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w700),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            'By ${a['actorLabel'] ?? 'Team'}',
+                                            style: AppTypography.regular
+                                                .copyWith(
+                                                    fontSize: 12,
+                                                    color: AppColors
+                                                        .textSecondary),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
                             ),
-                        const SizedBox(height: 12),
-                        Text('Recent Announcements', style: AppTypography.inter(fontSize: 15, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 14),
+                        _SectionHeader(
+                          title: 'Recent Announcements',
+                          count: announcements.length,
+                          icon: Remix.megaphone_line,
+                        ),
                         const SizedBox(height: 8),
                         if (announcements.isEmpty)
-                          _softBox(child: const Text('No recent announcements.'))
+                          _emptySectionCard(
+                            icon: Remix.megaphone_line,
+                            text: 'No recent announcements.',
+                          )
                         else
                           for (final ann in announcements.take(3))
                             Padding(
                               padding: const EdgeInsets.only(bottom: 8),
                               child: _softBox(
-                                child: Column(
+                                child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(ann['title']?.toString() ?? 'Announcement', style: AppTypography.semiBold),
-                                    if (ann['message'] != null || ann['content'] != null) ...[
-                                      const SizedBox(height: 4),
-                                      Text((ann['message'] ?? ann['content']).toString(), style: AppTypography.regular.copyWith(fontSize: 12, color: AppColors.textSecondary)),
-                                    ],
+                                    Container(
+                                      width: 34,
+                                      height: 34,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFFEF3C7),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: const Icon(Remix.megaphone_line,
+                                          size: 17, color: Color(0xFFD97706)),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            ann['title']?.toString() ??
+                                                'Announcement',
+                                            style: AppTypography.inter(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w700),
+                                          ),
+                                          if (ann['message'] != null ||
+                                              ann['content'] != null) ...[
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              (ann['message'] ?? ann['content'])
+                                                  .toString(),
+                                              style: AppTypography.regular
+                                                  .copyWith(
+                                                      fontSize: 12,
+                                                      color: AppColors
+                                                          .textSecondary),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -272,38 +413,134 @@ class DevDashboardView extends ConsumerWidget {
   );
 }
 
+Widget _emptySectionCard({required IconData icon, required String text}) {
+  return Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: AppColors.border),
+    ),
+    child: Row(
+      children: [
+        Icon(icon, size: 18, color: AppColors.textSecondary),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            text,
+            style: AppTypography.regular
+                .copyWith(fontSize: 13, color: AppColors.textSecondary),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({
+    required this.title,
+    required this.count,
+    required this.icon,
+  });
+
+  final String title;
+  final int count;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 17, color: AppColors.darkPrimary),
+        const SizedBox(width: 6),
+        Text(
+          title,
+          style: AppTypography.inter(fontSize: 15, fontWeight: FontWeight.w800),
+        ),
+        const Spacer(),
+        if (count > 0)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF1F5F9),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              '$count',
+              style: AppTypography.inter(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class _KpiTile extends StatelessWidget {
-  const _KpiTile({required this.label, required this.value});
+  const _KpiTile({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.accent,
+  });
+
   final String label;
   final String value;
+  final IconData icon;
+  final Color accent;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
       ),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Flexible(
-            child: Text(
-              label,
-              style: AppTypography.medium.copyWith(fontSize: 12, color: AppColors.textSecondary),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
+          Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(icon, size: 16, color: accent),
+              ),
+              const Spacer(),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  value,
+                  style: AppTypography.inter(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(value, style: AppTypography.bold.copyWith(fontSize: 20, color: AppColors.primary)),
+          Text(
+            label,
+            style: AppTypography.inter(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSecondary,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ],
       ),

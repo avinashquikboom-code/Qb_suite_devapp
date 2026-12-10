@@ -71,7 +71,7 @@ class _ProductionShellState extends ConsumerState<ProductionShell> {
             case 'Request Overtime':
               setState(() => _drawerItem = label);
               showRequestOvertimeSheet(context);
-            case 'Requests & Leaves':
+            case 'Request Leaves':
               _open(label, const LeaveApplicationsScreen());
             case 'Expenses & Claims':
               _open(label, const ExpensesClaimsScreen());
@@ -305,7 +305,7 @@ class _ProductionDrawer extends ConsumerWidget {
                   _section('HRM & WORKPLACE'),
                   _tile('Attendance', Remix.fingerprint_line),
                   _tile('Request Overtime', Remix.time_line),
-                  _tile('Requests & Leaves', Remix.calendar_event_line),
+                  _tile('Request Leaves', Remix.calendar_event_line),
                   _tile('Expenses & Claims', Remix.money_dollar_circle_line),
                   _tile('Remote Work', Remix.home_5_line),
                   _tile('Salary Slips', Remix.file_list_3_line),

@@ -10,9 +10,10 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../../data/repositories/dev_repository.dart';
 
 final currentWorkSessionProvider =
-    FutureProvider.autoDispose<Map<String, dynamic>>((ref) {
-  return ref.watch(devRepositoryProvider).fetchCurrentWorkSession();
-});
+    FutureProvider.autoDispose<Map<String, dynamic>>(
+  (ref) => ref.watch(devRepositoryProvider).fetchCurrentWorkSession(),
+  retry: (_, _) => null,
+);
 
 String formatDurationHms(int totalSeconds) {
   final safe = totalSeconds < 0 ? 0 : totalSeconds;
@@ -388,7 +389,9 @@ class _DevWorkSessionCardState extends ConsumerState<DevWorkSessionCard>
                     ),
                   ),
                   TextButton(
-                    onPressed: () => ref.invalidate(currentWorkSessionProvider),
+                    onPressed: sessionAsync.isLoading
+                        ? null
+                        : () => ref.invalidate(currentWorkSessionProvider),
                     child: const Text('Retry'),
                   ),
                 ],
@@ -408,36 +411,57 @@ class _DevWorkSessionCardState extends ConsumerState<DevWorkSessionCard>
                 Row(
                   children: [
                     Container(
-                      width: 36,
-                      height: 36,
+                      width: 40,
+                      height: 40,
                       decoration: BoxDecoration(
-                        color: AppColors.lightPrimary,
-                        borderRadius: BorderRadius.circular(10),
+                        gradient: const LinearGradient(
+                          colors: [AppColors.primary, AppColors.darkPrimary],
+                        ),
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(Remix.timer_line,
-                          color: AppColors.darkPrimary, size: 20),
+                      child: const Icon(Remix.timer_flash_line,
+                          color: Colors.white, size: 20),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text('Work Session',
                               style: AppTypography.inter(
-                                  fontSize: 15, fontWeight: FontWeight.w800)),
-                          Text('Track active coding & pause time',
+                                  fontSize: 15.5, fontWeight: FontWeight.w800)),
+                          Text('Ready to track active coding & breaks',
                               style: AppTypography.regular.copyWith(
                                   fontSize: 12,
                                   color: AppColors.textSecondary)),
                         ],
                       ),
                     ),
-                    TextButton.icon(
-                      onPressed: () => _openHistorySheet(context),
-                      icon: const Icon(Remix.history_line, size: 16),
-                      label: const Text('History'),
-                    ),
                   ],
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Remix.information_line,
+                          size: 16, color: AppColors.darkPrimary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Paused intervals are excluded from total working hours.',
+                          style: AppTypography.regular.copyWith(
+                              fontSize: 12, color: AppColors.textSecondary),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 12),
                 SizedBox(
@@ -488,64 +512,87 @@ class _DevWorkSessionCardState extends ConsumerState<DevWorkSessionCard>
               Row(
                 children: [
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    width: 38,
+                    height: 38,
                     decoration: BoxDecoration(
                       color: isPaused
                           ? const Color(0xFFFEF3C7)
                           : AppColors.lightPrimary,
-                      borderRadius: BorderRadius.circular(999),
+                      borderRadius: BorderRadius.circular(11),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                    child: Icon(
+                      isPaused
+                          ? Remix.pause_circle_fill
+                          : Remix.timer_flash_line,
+                      size: 20,
+                      color: isPaused
+                          ? const Color(0xFFD97706)
+                          : AppColors.darkPrimary,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          isPaused
-                              ? Remix.pause_circle_fill
-                              : Remix.record_circle_fill,
-                          size: 14,
-                          color: isPaused
-                              ? const Color(0xFFD97706)
-                              : AppColors.darkPrimary,
+                        Row(
+                          children: [
+                            Text('Work Session',
+                                style: AppTypography.inter(
+                                    fontSize: 15, fontWeight: FontWeight.w800)),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: isPaused
+                                    ? const Color(0xFFFEF3C7)
+                                    : AppColors.lightPrimary,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                isPaused ? 'PAUSED' : 'IN PROGRESS',
+                                style: AppTypography.inter(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: isPaused
+                                      ? const Color(0xFFB45309)
+                                      : AppColors.darkPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 5),
-                        Text(
-                          isPaused ? 'PAUSED' : 'IN PROGRESS',
-                          style: AppTypography.inter(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: isPaused
-                                ? const Color(0xFFB45309)
-                                : AppColors.darkPrimary,
-                          ),
-                        ),
+                        if (projectName != null && projectName.isNotEmpty)
+                          Text(projectName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.regular.copyWith(
+                                  fontSize: 12,
+                                  color: AppColors.textSecondary)),
                       ],
                     ),
                   ),
-                  const Spacer(),
-                  TextButton.icon(
-                    onPressed: () => _openHistorySheet(context),
-                    icon: const Icon(Remix.history_line, size: 16),
-                    label: const Text('History'),
-                  ),
                 ],
               ),
-              if (projectName != null && projectName.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Text(projectName,
-                    style: AppTypography.inter(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary)),
-              ],
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: isPaused
+                        ? [const Color(0xFFFFFBEB), const Color(0xFFFEF3C7)]
+                        : [const Color(0xFFF0FDF4), const Color(0xFFECFDF5)],
+                  ),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(
+                    color: isPaused
+                        ? const Color(0xFFFDE68A)
+                        : const Color(0xFFBBF7D0),
+                  ),
                 ),
                 child: Column(
                   children: [
@@ -553,46 +600,65 @@ class _DevWorkSessionCardState extends ConsumerState<DevWorkSessionCard>
                       isPaused ? 'WORK TIMER PAUSED' : 'ACTIVE WORK TIMER',
                       style: AppTypography.inter(
                         fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.8,
-                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.9,
+                        color: isPaused
+                            ? const Color(0xFFB45309)
+                            : AppColors.darkPrimary,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       formatDurationHms(displayWork),
                       style: AppTypography.inter(
-                        fontSize: 30,
+                        fontSize: 32,
                         fontWeight: FontWeight.w800,
                         color: isPaused
-                            ? const Color(0xFF64748B)
-                            : AppColors.darkPrimary,
+                            ? const Color(0xFF92400E)
+                            : AppColors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _metricCell(
-                            'Started At',
-                            formatTimeLocal(session['startTime']),
-                          ),
-                        ),
-                        Expanded(
-                          child: _metricCell(
-                            'Total Paused',
-                            formatDurationHms(displayPause),
-                          ),
-                        ),
-                        if (isPaused)
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        children: [
                           Expanded(
                             child: _metricCell(
-                              'Paused Since ${formatTimeLocal(session['currentPauseStartedAt'])}',
-                              formatDurationHms(displayCurrentPause),
-                              highlight: true,
+                              'Started At',
+                              formatTimeLocal(session['startTime']),
                             ),
                           ),
-                      ],
+                          Container(
+                              width: 1,
+                              height: 26,
+                              color: const Color(0xFFE2E8F0)),
+                          Expanded(
+                            child: _metricCell(
+                              'Total Paused',
+                              formatDurationHms(displayPause),
+                            ),
+                          ),
+                          if (isPaused) ...[
+                            Container(
+                                width: 1,
+                                height: 26,
+                                color: const Color(0xFFE2E8F0)),
+                            Expanded(
+                              child: _metricCell(
+                                'Paused Since ${formatTimeLocal(session['currentPauseStartedAt'])}',
+                                formatDurationHms(displayCurrentPause),
+                                highlight: true,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -610,17 +676,23 @@ class _DevWorkSessionCardState extends ConsumerState<DevWorkSessionCard>
                                     .resumeWorkSession()),
                             style: FilledButton.styleFrom(
                               backgroundColor: AppColors.primary,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
                               minimumSize: const Size.fromHeight(46),
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12)),
                             ),
                             icon: const Icon(Remix.play_circle_line, size: 18),
-                            label: Text(
-                              _busy ? 'Resuming...' : 'Resume Work',
-                              style: AppTypography.inter(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white),
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                _busy ? 'Resuming...' : 'Resume Work',
+                                maxLines: 1,
+                                style: AppTypography.inter(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white),
+                              ),
                             ),
                           )
                         : OutlinedButton.icon(
@@ -629,18 +701,24 @@ class _DevWorkSessionCardState extends ConsumerState<DevWorkSessionCard>
                               foregroundColor: const Color(0xFFD97706),
                               side: const BorderSide(
                                   color: Color(0xFFF59E0B), width: 1.4),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
                               minimumSize: const Size.fromHeight(46),
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12)),
                             ),
                             icon:
                                 const Icon(Remix.pause_circle_line, size: 18),
-                            label: Text(
-                              _busy ? 'Pausing...' : 'Pause Work',
-                              style: AppTypography.inter(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: const Color(0xFFB45309)),
+                            label: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                _busy ? 'Pausing...' : 'Pause Work',
+                                maxLines: 1,
+                                style: AppTypography.inter(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: const Color(0xFFB45309)),
+                              ),
                             ),
                           ),
                   ),
@@ -649,18 +727,23 @@ class _DevWorkSessionCardState extends ConsumerState<DevWorkSessionCard>
                     child: FilledButton.icon(
                       onPressed: _busy ? null : _onCompletePressed,
                       style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF0F172A),
+                        backgroundColor: AppColors.darkPrimary,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
                         minimumSize: const Size.fromHeight(46),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12)),
                       ),
                       icon: const Icon(Remix.checkbox_circle_line, size: 18),
-                      label: Text(
-                        'Complete Work',
-                        style: AppTypography.inter(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Complete Work',
+                          maxLines: 1,
+                          style: AppTypography.inter(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white),
+                        ),
                       ),
                     ),
                   ),
@@ -699,18 +782,6 @@ class _DevWorkSessionCardState extends ConsumerState<DevWorkSessionCard>
           ),
         ),
       ],
-    );
-  }
-
-  void _openHistorySheet(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (_) => const _WorkSessionHistorySheet(),
     );
   }
 }
@@ -791,149 +862,4 @@ Widget _summaryRow(String label, String value) {
       ],
     ),
   );
-}
-
-class _WorkSessionHistorySheet extends ConsumerWidget {
-  const _WorkSessionHistorySheet();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.72,
-      minChildSize: 0.45,
-      maxChildSize: 0.92,
-      builder: (context, controller) {
-        return FutureBuilder<List<Map<String, dynamic>>>(
-          future: ref.read(devRepositoryProvider).fetchWorkSessionHistory(),
-          builder: (context, snapshot) {
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFCBD5E1),
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text('Work Session History',
-                      style: AppTypography.inter(
-                          fontSize: 17, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 10),
-                  if (snapshot.connectionState == ConnectionState.waiting)
-                    const Expanded(
-                        child: Center(
-                            child: CircularProgressIndicator(
-                                color: AppColors.primary)))
-                  else if (snapshot.hasError)
-                    Expanded(
-                        child: Center(child: Text('${snapshot.error}')))
-                  else if ((snapshot.data ?? const []).isEmpty)
-                    Expanded(
-                      child: Center(
-                        child: Text('No work sessions recorded yet.',
-                            style: AppTypography.regular.copyWith(
-                                color: AppColors.textSecondary)),
-                      ),
-                    )
-                  else
-                    Expanded(
-                      child: ListView.separated(
-                        controller: controller,
-                        itemCount: snapshot.data!.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
-                        itemBuilder: (_, i) {
-                          final item = snapshot.data![i];
-                          final workSecs = int.tryParse(
-                                  '${item['accumulatedWorkSeconds']}') ??
-                              0;
-                          final pauseSecs = int.tryParse(
-                                  '${item['accumulatedPauseSeconds']}') ??
-                              0;
-                          final pauses =
-                              (item['pauseHistory'] as List?) ?? const [];
-                          final date = DateTime.tryParse(
-                                  item['startTime']?.toString() ?? '')
-                              ?.toLocal();
-                          final dateStr = date == null
-                              ? ''
-                              : '${date.day}/${date.month}/${date.year}';
-                          return Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
-                              borderRadius: BorderRadius.circular(14),
-                              border:
-                                  Border.all(color: const Color(0xFFE2E8F0)),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Text(
-                                      '$dateStr · ${formatTimeLocal(item['startTime'])} – ${formatTimeLocal(item['endTime'])}',
-                                      style: AppTypography.inter(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w800),
-                                    ),
-                                    const Spacer(),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 8, vertical: 3),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.lightPrimary,
-                                        borderRadius:
-                                            BorderRadius.circular(999),
-                                      ),
-                                      child: Text(
-                                        item['status']?.toString() ?? '',
-                                        style: AppTypography.inter(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w800,
-                                          color: AppColors.darkPrimary,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  'Worked: ${formatDurationReadable(workSecs)}  ·  Paused: ${formatDurationReadable(pauseSecs)}',
-                                  style: AppTypography.regular.copyWith(
-                                      fontSize: 12.5,
-                                      color: AppColors.textPrimary),
-                                ),
-                                if (pauses.isNotEmpty) ...[
-                                  const SizedBox(height: 6),
-                                  for (final p in pauses)
-                                    if (p is Map)
-                                      Text(
-                                        'Pause: ${formatTimeLocal(p['pausedAt'])} – ${formatTimeLocal(p['resumedAt'])} (${formatDurationReadable(int.tryParse('${p['durationSeconds']}') ?? 0)})${p['reason'] != null ? ' · ${p['reason']}' : ''}',
-                                        style: AppTypography.regular.copyWith(
-                                            fontSize: 11.5,
-                                            color: AppColors.textSecondary),
-                                      ),
-                                ],
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
 }

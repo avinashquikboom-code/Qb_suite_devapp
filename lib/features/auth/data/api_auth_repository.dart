@@ -17,5 +17,16 @@ class ApiAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> signOut() => _store.clear();
+  Future<void> signOut() async {
+    final current = _store.current;
+    try {
+      await _service.signOut(
+        refreshToken: current?.refreshToken,
+        accessToken: current?.accessToken,
+      );
+    } catch (_) {
+      // Always clear local secure session even if offline.
+    }
+    await _store.clear();
+  }
 }
