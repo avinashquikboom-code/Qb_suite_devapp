@@ -101,9 +101,17 @@ class _SessionGate extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authViewModelProvider);
-    if (auth.isLoading) return const AppSplashScreen();
-    if (auth.asData?.value == null) return const Scaffold(body: AppLoader());
-    return child;
+    final blocked = auth.isLoading || auth.asData?.value == null;
+    if (!blocked) return child;
+    return Stack(
+      children: [
+        IgnorePointer(child: Opacity(opacity: 0, child: child)),
+        if (auth.isLoading)
+          const AppSplashScreen()
+        else
+          const Scaffold(body: AppLoader()),
+      ],
+    );
   }
 }
 

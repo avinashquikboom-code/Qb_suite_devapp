@@ -6,6 +6,8 @@ import '../../../../core/config/app_config.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
+import '../../../dev_chat/presentation/providers/dev_chat_providers.dart';
+import '../../../dev_chat/presentation/views/dev_chat_list_view.dart';
 import '../../../workspace/presentation/providers/production_providers.dart';
 import '../../../workspace/presentation/views/employee_screens.dart';
 import '../../../workspace/presentation/views/production_pages.dart';
@@ -104,6 +106,7 @@ class _DevShellViewState extends ConsumerState<DevShellView> {
           ],
         ),
       ),
+      floatingActionButton: _index == 0 ? const _HomeChatFab() : null,
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           color: Colors.white,
@@ -449,5 +452,63 @@ class _DevDrawer extends ConsumerWidget {
     if (parts.isEmpty) return 'D';
     if (parts.length == 1) return parts.first[0].toUpperCase();
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+}
+
+class _HomeChatFab extends ConsumerWidget {
+  const _HomeChatFab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final unread = ref.watch(devChatUnreadCountProvider).asData?.value ?? 0;
+
+    return AnimatedScale(
+      scale: unread > 0 ? 1.04 : 1.0,
+      duration: const Duration(milliseconds: 220),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          FloatingActionButton(
+            heroTag: 'dev_home_chat_fab',
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+            elevation: 4,
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => const DevChatListView()),
+              );
+              ref.invalidate(devChatUnreadCountProvider);
+            },
+            child: const Icon(Remix.chat_3_fill, color: Colors.white, size: 24),
+          ),
+          if (unread > 0)
+            Positioned(
+              right: -2,
+              top: -2,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                child: Container(
+                  key: ValueKey(unread),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEF4444),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.white, width: 1.5),
+                  ),
+                  child: Text(
+                    unread > 99 ? '99+' : '$unread',
+                    style: AppTypography.inter(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }

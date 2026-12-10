@@ -52,7 +52,7 @@ class DevRepository {
         .get('/dev-app/activity', queryParameters: {'limit': 15})
         .catchError((_) => Response(requestOptions: RequestOptions()));
     final announcementsFuture = _dio
-        .get('/hrm/announcements')
+        .get('/admin/hrm/announcements')
         .catchError((_) => Response(requestOptions: RequestOptions()));
 
     final results = await Future.wait([
@@ -81,15 +81,29 @@ class DevRepository {
     String? scope,
     String? sortBy,
   }) => _guard(() async {
-    final res = await _dio.get('/dev-app/tasks', queryParameters: {
-      'projectId': ?projectId,
-      if (status != null && status.isNotEmpty) 'status': status,
-      if (priority != null && priority.isNotEmpty) 'priority': priority,
-      if (search != null && search.isNotEmpty) 'search': search,
-      if (scope != null && scope.isNotEmpty) 'scope': scope,
-      if (sortBy != null && sortBy.isNotEmpty) 'sortBy': sortBy,
-    });
-    return _listFrom(res.data);
+    try {
+      final res = await _dio.get('/dev-app/tasks', queryParameters: {
+        'projectId': ?projectId,
+        if (status != null && status.isNotEmpty) 'status': status,
+        if (priority != null && priority.isNotEmpty) 'priority': priority,
+        if (search != null && search.isNotEmpty) 'search': search,
+        if (scope != null && scope.isNotEmpty) 'scope': scope,
+        if (sortBy != null && sortBy.isNotEmpty && sortBy != 'dueDate')
+          'sortBy': sortBy,
+      });
+      return _listFrom(res.data);
+    } on DioException catch (e) {
+      // Fallback for servers that do not yet whitelist scope/priority/sortBy.
+      if (e.response?.statusCode == 400) {
+        final res = await _dio.get('/dev-app/tasks', queryParameters: {
+          'projectId': ?projectId,
+          if (status != null && status.isNotEmpty) 'status': status,
+          if (search != null && search.isNotEmpty) 'search': search,
+        });
+        return _listFrom(res.data);
+      }
+      rethrow;
+    }
   });
 
   Future<Map<String, dynamic>> fetchTaskDetail(int taskId) => _guard(() async {
@@ -196,10 +210,86 @@ class DevRepository {
     return d is Map ? Map<String, dynamic>.from(d) : {};
   }
 
+  Future<Map<String, dynamic>> createDevProject(Map<String, dynamic> body) =>
+      _guard(() async {
+        final res = await _dio.post('/dev-app/projects', data: body);
+        final d = _unwrap(res.data);
+        return d is Map ? Map<String, dynamic>.from(d) : {};
+      });
+
+  Future<Map<String, dynamic>> resubmitDevProject(
+    int projectId,
+    Map<String, dynamic> body,
+  ) =>
+      _guard(() async {
+        final res = await _dio.post('/dev-app/projects/$projectId/submit', data: body);
+        final d = _unwrap(res.data);
+        return d is Map ? Map<String, dynamic>.from(d) : {};
+      });
+
+  Future<Map<String, dynamic>> addProjectTeamMember(
+    int projectId,
+    Map<String, dynamic> body,
+  ) =>
+      _guard(() async {
+        final res = await _dio.post('/dev-app/projects/$projectId/team', data: body);
+        final d = _unwrap(res.data);
+        return d is Map ? Map<String, dynamic>.from(d) : {};
+      });
+
+  Future<Map<String, dynamic>> updateProjectTeamMember(
+    int projectId,
+    int assignmentId,
+    Map<String, dynamic> body,
+  ) =>
+      _guard(() async {
+        final res = await _dio.patch(
+          '/dev-app/projects/$projectId/team/$assignmentId',
+          data: body,
+        );
+        final d = _unwrap(res.data);
+        return d is Map ? Map<String, dynamic>.from(d) : {};
+      });
+
+  Future<void> removeProjectTeamMember(int projectId, int assignmentId) =>
+      _guard(() async {
+        await _dio.delete('/dev-app/projects/$projectId/team/$assignmentId');
+      });
+
+  Future<List<Map<String, dynamic>>> fetchProjectTasks(int projectId) =>
+      _guard(() async {
+        final res = await _dio.get('/dev-app/projects/$projectId/tasks');
+        return _listFrom(res.data);
+      });
+
+  Future<List<Map<String, dynamic>>> fetchProjectIssues(int projectId) =>
+      _guard(() async {
+        final res = await _dio.get('/dev-app/projects/$projectId/issues');
+        return _listFrom(res.data);
+      });
+
   Future<Map<String, dynamic>> fetchIssueStats() => _guard(() async {
-    final res = await _dio.get('/development/issues/stats');
-    final d = _unwrap(res.data);
-    return d is Map ? Map<String, dynamic>.from(d) : {};
+    try {
+      final res = await _dio.get('/development/issues/stats');
+      final d = _unwrap(res.data);
+      return d is Map ? Map<String, dynamic>.from(d) : {};
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) {
+        final res = await _dio.get('/dev-app/issues');
+        final rows = _listFrom(res.data);
+        return {
+          'totalIssues': rows.length,
+          'openIssues': rows.where((r) => r['status'] == 'OPEN').length,
+          'inProgressIssues':
+              rows.where((r) => r['status'] == 'IN_PROGRESS').length,
+          'criticalIssues':
+              rows.where((r) => r['severity'] == 'CRITICAL').length,
+          'fixedIssues': rows.where((r) => r['status'] == 'FIXED').length,
+          'reopenedIssues': rows.where((r) => r['status'] == 'REOPENED').length,
+        };
+      }
+      rethrow;
+    }
   });
 
   Future<List<Map<String, dynamic>>> fetchIssues({
@@ -213,24 +303,46 @@ class DevRepository {
     int? page,
     int limit = 25,
   }) => _guard(() async {
-    final res = await _dio.get('/development/issues', queryParameters: {
-      'projectId': ?projectId,
-      if (status != null && status.isNotEmpty) 'status': status,
-      if (severity != null && severity.isNotEmpty) 'severity': severity,
-      if (priority != null && priority.isNotEmpty) 'priority': priority,
-      if (issueType != null && issueType.isNotEmpty) 'issueType': issueType,
-      if (scope != null && scope.isNotEmpty) 'scope': scope,
-      if (search != null && search.isNotEmpty) 'search': search,
-      'page': ?page,
-      if (page != null) 'limit': limit,
-    });
-    return _listFrom(res.data);
+    try {
+      final res = await _dio.get('/development/issues', queryParameters: {
+        'projectId': ?projectId,
+        if (status != null && status.isNotEmpty) 'status': status,
+        if (severity != null && severity.isNotEmpty) 'severity': severity,
+        if (priority != null && priority.isNotEmpty) 'priority': priority,
+        if (issueType != null && issueType.isNotEmpty) 'issueType': issueType,
+        if (scope != null && scope.isNotEmpty) 'scope': scope,
+        if (search != null && search.isNotEmpty) 'search': search,
+        'page': ?page,
+        if (page != null) 'limit': limit,
+      });
+      return _listFrom(res.data);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) {
+        final res = await _dio.get('/dev-app/issues', queryParameters: {
+          'projectId': ?projectId,
+          if (status != null && status.isNotEmpty) 'status': status,
+          if (severity != null && severity.isNotEmpty) 'severity': severity,
+          if (search != null && search.isNotEmpty) 'search': search,
+        });
+        return _listFrom(res.data);
+      }
+      rethrow;
+    }
   });
 
   Future<Map<String, dynamic>> fetchIssueDetail(int issueId) => _guard(() async {
-    final res = await _dio.get('/development/issues/$issueId');
-    final d = _unwrap(res.data);
-    return d is Map ? Map<String, dynamic>.from(d) : {};
+    try {
+      final res = await _dio.get('/development/issues/$issueId');
+      final d = _unwrap(res.data);
+      return d is Map ? Map<String, dynamic>.from(d) : {};
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) {
+        final res = await _dio.get('/dev-app/issues/$issueId');
+        final d = _unwrap(res.data);
+        return d is Map ? Map<String, dynamic>.from(d) : {};
+      }
+      rethrow;
+    }
   });
 
   Future<void> createIssue({

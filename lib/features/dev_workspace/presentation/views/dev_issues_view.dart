@@ -40,6 +40,7 @@ class _DevIssuesViewState extends ConsumerState<DevIssuesView> {
   bool _loading = true;
   bool _loadingMore = false;
   bool _hasMore = true;
+  int _requestSeq = 0;
   String? _error;
   int _sectionTab = 0; // 0: All Issues, 1: My Reported Issues
   String _selectedChip = 'ALL';
@@ -83,6 +84,7 @@ class _DevIssuesViewState extends ConsumerState<DevIssuesView> {
       });
     }
 
+    final seq = ++_requestSeq;
     try {
       String? scope;
       String? status;
@@ -108,7 +110,7 @@ class _DevIssuesViewState extends ConsumerState<DevIssuesView> {
           page: targetPage,
           limit: _pageSize,
         );
-        if (mounted) {
+        if (mounted && seq == _requestSeq) {
           setState(() {
             _page = targetPage;
             _issues.addAll(more);
@@ -128,7 +130,7 @@ class _DevIssuesViewState extends ConsumerState<DevIssuesView> {
           ),
           repo.fetchProjects(),
         ]);
-        if (mounted) {
+        if (mounted && seq == _requestSeq) {
           final rows = results[1] as List<Map<String, dynamic>>;
           setState(() {
             _stats = results[0] as Map<String, dynamic>;
@@ -139,11 +141,11 @@ class _DevIssuesViewState extends ConsumerState<DevIssuesView> {
         }
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && seq == _requestSeq) {
         setState(() => _error = e is AppFailure ? e.message : e.toString());
       }
     } finally {
-      if (mounted) {
+      if (mounted && seq == _requestSeq) {
         setState(() {
           _loading = false;
           _loadingMore = false;
@@ -323,7 +325,7 @@ class _DevIssuesViewState extends ConsumerState<DevIssuesView> {
                               return;
                             }
                             setSheetState(() => saving = true);
-                            try {
+    try {
                               final url = attachmentUrlCtrl.text.trim();
                               await ref.read(devRepositoryProvider).createIssue(
                                     projectId: selectedProjectId,
@@ -370,13 +372,15 @@ class _DevIssuesViewState extends ConsumerState<DevIssuesView> {
       ),
     );
 
-    titleCtrl.dispose();
-    descCtrl.dispose();
-    stepsCtrl.dispose();
-    expectedCtrl.dispose();
-    actualCtrl.dispose();
-    attachmentUrlCtrl.dispose();
-    notesCtrl.dispose();
+    Future<void>.delayed(const Duration(milliseconds: 400), () {
+      titleCtrl.dispose();
+      descCtrl.dispose();
+      stepsCtrl.dispose();
+      expectedCtrl.dispose();
+      actualCtrl.dispose();
+      attachmentUrlCtrl.dispose();
+      notesCtrl.dispose();
+    });
 
     if (created == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -863,7 +867,7 @@ class _DevIssueDetailViewState extends ConsumerState<DevIssueDetailView> {
             AppButton(
               label: 'Assign Developer',
               onPressed: () async {
-                try {
+    try {
                   await ref.read(devRepositoryProvider).assignIssue(
                         widget.issueId,
                         assignedToId: selectedId,
@@ -887,7 +891,7 @@ class _DevIssueDetailViewState extends ConsumerState<DevIssueDetailView> {
         ),
       ),
     );
-    notesCtrl.dispose();
+    Future<void>.delayed(const Duration(milliseconds: 400), notesCtrl.dispose);
     if (assigned == true) _load();
   }
 
@@ -996,7 +1000,7 @@ class _DevIssueDetailViewState extends ConsumerState<DevIssueDetailView> {
                                 .toList(),
                             onChanged: (v) async {
                               if (v == null) return;
-                              try {
+    try {
                                 await ref
                                     .read(devRepositoryProvider)
                                     .updateIssueStatus(widget.issueId, v);

@@ -1,4 +1,4 @@
-package com.qbsuite.qb_production
+package com.qbsuite.dev
 
 import io.flutter.embedding.android.FlutterActivity
 

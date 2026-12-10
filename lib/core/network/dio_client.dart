@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models/session.dart';
 import '../config/environment.dart';
 import '../errors/app_failure.dart';
+import '../logging/dev_logger.dart';
 import '../storage/session_store.dart';
 
 final dioProvider = Provider<Dio>((ref) {
@@ -147,16 +147,35 @@ Dio createApiDio({
         if (reqOptions.extra['public'] != true && token != null) {
           reqOptions.headers['Authorization'] = 'Bearer $token';
         }
-        // Do not log URLs, bodies, credentials, user data, or headers.
-        if (kDebugMode) debugPrint('[HTTP] ${reqOptions.method} request');
+        // Do not log bodies, credentials, user data, or Authorization headers.
+        reqOptions.extra['_startedAt'] = DateTime.now().millisecondsSinceEpoch;
+        DevLogger.http(reqOptions.method, reqOptions.path, note: 'started');
         handler.next(reqOptions);
       },
       onResponse: (response, handler) {
-        if (kDebugMode) debugPrint('[HTTP] response ${response.statusCode}');
+        final started = response.requestOptions.extra['_startedAt'] as int?;
+        final durationMs = started != null
+            ? DateTime.now().millisecondsSinceEpoch - started
+            : null;
+        DevLogger.http(
+          response.requestOptions.method,
+          response.requestOptions.path,
+          statusCode: response.statusCode,
+          durationMs: durationMs,
+        );
         handler.next(response);
       },
       onError: (error, handler) async {
         final req = error.requestOptions;
+        final started = req.extra['_startedAt'] as int?;
+        final durationMs = started != null
+            ? DateTime.now().millisecondsSinceEpoch - started
+            : null;
+        DevLogger.warn(
+          'HTTP',
+          '${req.method} ${req.path} failed (${error.response?.statusCode ?? 'network'}${durationMs != null ? ', ${durationMs}ms' : ''})',
+          error: error.message,
+        );
         final isUnauthorized = error.response?.statusCode == 401;
         final isPublic = req.extra['public'] == true;
         final skipRefresh =

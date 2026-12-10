@@ -471,10 +471,12 @@ class _DevWorkSessionCardState extends ConsumerState<DevWorkSessionCard>
                     onPressed: _busy ? null : _onStartPressed,
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12)),
                     ),
-                    icon: const Icon(Remix.play_circle_line, size: 20),
+                    icon: const Icon(Remix.play_circle_line,
+                        size: 20, color: Colors.white),
                     label: Text(
                       _busy ? 'Starting...' : 'Start Work Session',
                       style: AppTypography.inter(

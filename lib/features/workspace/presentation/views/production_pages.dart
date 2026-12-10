@@ -1230,17 +1230,19 @@ class _AttendanceCardState extends ConsumerState<_AttendanceCard> {
         onPressed: onPressed,
         style: FilledButton.styleFrom(
           backgroundColor: color,
+          foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
         ),
-        icon: Icon(icon, size: 18),
+        icon: Icon(icon, size: 18, color: Colors.white),
         label: Text(
           label,
           style: AppTypography.inter(
             fontSize: 13.5,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.5,
+            color: Colors.white,
           ),
         ),
       ),
@@ -3609,6 +3611,14 @@ class ProductionProfilePage extends ConsumerWidget {
                 ),
               );
             }),
+            _profileAction(Remix.timer_line, 'Work Session Logs', () {
+              Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => const DevWorkSessionsPage(),
+                ),
+              );
+            }),
             _profileAction(Remix.calendar_event_line, 'Leave Applications', () {
               Navigator.push(
                 context,
@@ -4405,13 +4415,56 @@ String _profileInitials(String name) {
   return letters.isEmpty ? 'E' : letters.toUpperCase();
 }
 
+String _recentSlipMonthName(Map<String, dynamic> slip) {
+  const monthNames = [
+    '',
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+  final rawMonth = slip['month'];
+  final mInt = int.tryParse('$rawMonth');
+  if (mInt != null && mInt >= 1 && mInt <= 12) {
+    return monthNames[mInt];
+  }
+  final text = field(slip, const ['payPeriod', 'monthName', 'month', 'period'], 'Payslip');
+  if (text == 'Payslip') return text;
+  for (final name in monthNames.skip(1)) {
+    if (text.toLowerCase().contains(name.toLowerCase()) ||
+        text.toLowerCase().contains(name.substring(0, 3).toLowerCase())) {
+      return name;
+    }
+  }
+  final ym = RegExp(r'^(?:\d{4})[-/](\d{1,2})').firstMatch(text);
+  if (ym != null) {
+    final idx = int.tryParse(ym.group(1)!);
+    if (idx != null && idx >= 1 && idx <= 12) return monthNames[idx];
+  }
+  final my = RegExp(r'^(\d{1,2})[-/]\d{4}$').firstMatch(text);
+  if (my != null) {
+    final idx = int.tryParse(my.group(1)!);
+    if (idx != null && idx >= 1 && idx <= 12) return monthNames[idx];
+  }
+  final cleaned = text.replaceAll(RegExp(r'\d+'), '').trim();
+  return cleaned.isEmpty ? 'Payslip' : cleaned;
+}
+
 Widget _recentPayslipTile(BuildContext context, Map<String, dynamic> slip) {
   final net =
       num.tryParse(
         '${slip['netSalary'] ?? slip['netPay'] ?? slip['amount'] ?? 0}',
       ) ??
       0;
-  final month = field(slip, const ['month', 'period'], 'Payslip');
+  final month = _recentSlipMonthName(slip);
   final paid = _paidOn(
     slip['paidOn'] ?? slip['disbursedOn'] ?? slip['date'] ?? slip['createdAt'],
   );
@@ -4534,134 +4587,409 @@ class _ErrorCard extends StatelessWidget {
   }
 }
 
-class _AttendanceWorkSessionsSection extends ConsumerWidget {
-  const _AttendanceWorkSessionsSection();
+final devWorkSessionHistoryProvider =
+    FutureProvider.autoDispose<List<Map<String, dynamic>>>(
+  (ref) => ref.watch(devRepositoryProvider).fetchWorkSessionHistory(),
+  retry: (_, _) => null,
+);
+
+class DevWorkSessionsPage extends ConsumerWidget {
+  const DevWorkSessionsPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return FutureBuilder<List<Map<String, dynamic>>>(
-      future: ref.read(devRepositoryProvider).fetchWorkSessionHistory(),
-      builder: (context, snapshot) {
-        final rows = snapshot.data ?? const [];
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        title: Text(
+          'Work Session Logs',
+          style: AppTypography.inter(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
+      ),
+      body: RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: () => ref.refresh(devWorkSessionHistoryProvider.future),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          children: const [
+            _AttendanceWorkSessionsSection(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AttendanceWorkSessionsSection extends ConsumerWidget {
+  const _AttendanceWorkSessionsSection();
+
+  String _sessionDate(dynamic raw) {
+    final dt = DateTime.tryParse(raw?.toString() ?? '')?.toLocal();
+    if (dt == null) return '—';
+    const months = [
+      '',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${dt.day} ${months[dt.month]} ${dt.year}';
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(devWorkSessionHistoryProvider);
+
+    return async.when(
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 28),
+        child: Center(
+          child: CircularProgressIndicator(color: AppColors.primary),
+        ),
+      ),
+      error: (err, _) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            const Icon(Remix.error_warning_line, color: AppColors.danger),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                err is AppFailure ? err.message : 'Unable to load work sessions.',
+                style: AppTypography.inter(
+                  fontSize: 13,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => ref.invalidate(devWorkSessionHistoryProvider),
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      ),
+      data: (rows) {
+        final totalWorkSecs = rows.fold<int>(
+          0,
+          (sum, r) => sum + (int.tryParse('${r['accumulatedWorkSeconds']}') ?? 0),
+        );
+        final totalPauseSecs = rows.fold<int>(
+          0,
+          (sum, r) => sum + (int.tryParse('${r['accumulatedPauseSeconds']}') ?? 0),
+        );
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Work Sessions',
-                    style: AppTypography.inter(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [AppColors.primary, AppColors.darkPrimary],
+                ),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _wsBannerStat('SESSIONS', '${rows.length}'),
+                  ),
+                  Container(
+                    width: 1,
+                    height: 30,
+                    color: Colors.white.withValues(alpha: 0.25),
+                  ),
+                  Expanded(
+                    child: _wsBannerStat(
+                      'TOTAL WORKED',
+                      formatDurationReadable(totalWorkSecs),
                     ),
                   ),
-                ),
+                  Container(
+                    width: 1,
+                    height: 30,
+                    color: Colors.white.withValues(alpha: 0.25),
+                  ),
+                  Expanded(
+                    child: _wsBannerStat(
+                      'TOTAL PAUSED',
+                      formatDurationReadable(totalPauseSecs),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                const Icon(Remix.timer_flash_line,
+                    size: 18, color: AppColors.darkPrimary),
+                const SizedBox(width: 6),
                 Text(
-                  '${rows.length} Sessions',
-                  style: AppTypography.inter(color: AppColors.textSecondary),
+                  'Session History',
+                  style: AppTypography.inter(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  '${rows.length} Records',
+                  style: AppTypography.inter(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 10),
-            if (snapshot.connectionState == ConnectionState.waiting)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Center(
-                  child: CircularProgressIndicator(color: AppColors.primary),
-                ),
-              )
-            else if (snapshot.hasError)
+            if (rows.isEmpty)
               Container(
-                padding: const EdgeInsets.all(14),
+                width: double.infinity,
+                padding: const EdgeInsets.all(22),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: AppColors.border),
                 ),
-                child: Text(
-                  'Unable to load work sessions.',
-                  style: AppTypography.inter(
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              )
-            else if (rows.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Text(
-                  'No work sessions recorded yet.',
-                  style: AppTypography.inter(
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
-                  ),
+                child: Column(
+                  children: [
+                    const Icon(Remix.timer_line,
+                        size: 36, color: Color(0xFF94A3B8)),
+                    const SizedBox(height: 8),
+                    Text(
+                      'No work sessions recorded yet.',
+                      style: AppTypography.inter(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
               )
             else
               for (final item in rows) ...[
-                Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppColors.border),
+                _buildSessionCard(item),
+              ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _wsBannerStat(String label, String value) {
+    return Column(
+      children: [
+        Text(
+          label,
+          style: AppTypography.inter(
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            color: Colors.white.withValues(alpha: 0.85),
+            letterSpacing: 0.6,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: AppTypography.inter(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: Colors.white,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSessionCard(Map<String, dynamic> item) {
+    final status = (item['status'] ?? '').toString().toUpperCase();
+    final isPaused = status == 'PAUSED';
+    final isActive = status == 'IN_PROGRESS';
+    final workSecs = int.tryParse('${item['accumulatedWorkSeconds']}') ?? 0;
+    final pauseSecs = int.tryParse('${item['accumulatedPauseSeconds']}') ?? 0;
+    final pauses = (item['pauseHistory'] as List?) ?? const [];
+    final projectName =
+        (item['project'] is Map ? item['project']['name'] : null)?.toString();
+
+    final badgeBg = isPaused
+        ? const Color(0xFFFEF3C7)
+        : isActive
+            ? const Color(0xFFDBEAFE)
+            : AppColors.lightPrimary;
+    final badgeFg = isPaused
+        ? const Color(0xFFB45309)
+        : isActive
+            ? const Color(0xFF1D4ED8)
+            : AppColors.darkPrimary;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                _sessionDate(item['startTime']),
+                style: AppTypography.inter(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const Spacer(),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(
+                  color: badgeBg,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  status.replaceAll('_', ' '),
+                  style: AppTypography.inter(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: badgeFg,
                   ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const Icon(Remix.time_line,
+                  size: 14, color: AppColors.textSecondary),
+              const SizedBox(width: 5),
+              Text(
+                '${formatTimeLocal(item['startTime'])} – ${item['endTime'] != null ? formatTimeLocal(item['endTime']) : 'Active'}',
+                style: AppTypography.inter(
+                  fontSize: 12.5,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              if (projectName != null && projectName.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '· $projectName',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.inter(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.darkPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Text(
-                            '${formatTimeLocal(item['startTime'])} – ${formatTimeLocal(item['endTime'])}',
-                            style: AppTypography.inter(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const Spacer(),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.lightPrimary,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              item['status']?.toString() ?? '',
-                              style: AppTypography.inter(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.darkPrimary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
                       Text(
-                        'Worked: ${formatDurationReadable(int.tryParse('${item['accumulatedWorkSeconds']}') ?? 0)}'
-                        '  ·  Paused: ${formatDurationReadable(int.tryParse('${item['accumulatedPauseSeconds']}') ?? 0)}',
+                        'WORKED',
                         style: AppTypography.inter(
-                          fontSize: 12.5,
-                          color: AppColors.textPrimary,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        formatDurationReadable(workSecs),
+                        style: AppTypography.inter(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.darkPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(width: 1, height: 24, color: const Color(0xFFE2E8F0)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'PAUSED',
+                        style: AppTypography.inter(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        formatDurationReadable(pauseSecs),
+                        style: AppTypography.inter(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFFB45309),
                         ),
                       ),
                     ],
                   ),
                 ),
               ],
+            ),
+          ),
+          if (pauses.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            for (final p in pauses)
+              if (p is Map)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                    'Pause: ${formatTimeLocal(p['pausedAt'])} – ${p['resumedAt'] != null ? formatTimeLocal(p['resumedAt']) : 'Ongoing'}'
+                    ' (${formatDurationReadable(int.tryParse('${p['durationSeconds']}') ?? 0)})'
+                    '${p['reason'] != null ? ' · ${p['reason']}' : ''}',
+                    style: AppTypography.inter(
+                      fontSize: 11.5,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
           ],
-        );
-      },
+        ],
+      ),
     );
   }
 }

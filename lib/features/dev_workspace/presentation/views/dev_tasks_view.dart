@@ -44,6 +44,7 @@ class _DevTasksViewState extends ConsumerState<DevTasksView> {
   int? _projectId;
   String _sortBy = 'dueDate';
   bool _loading = true;
+  int _requestSeq = 0;
   String? _error;
   List<Map<String, dynamic>> _tasks = [];
   List<Map<String, dynamic>> _projects = [];
@@ -75,6 +76,7 @@ class _DevTasksViewState extends ConsumerState<DevTasksView> {
   }
 
   Future<void> _load() async {
+    final seq = ++_requestSeq;
     setState(() {
       _loading = true;
       _error = null;
@@ -90,18 +92,18 @@ class _DevTasksViewState extends ConsumerState<DevTasksView> {
             ),
         ref.read(devRepositoryProvider).fetchProjects(),
       ]);
-      if (mounted) {
+      if (mounted && seq == _requestSeq) {
         setState(() {
           _tasks = results[0];
           _projects = results[1];
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && seq == _requestSeq) {
         setState(() => _error = e is AppFailure ? e.message : e.toString());
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && seq == _requestSeq) setState(() => _loading = false);
     }
   }
 
@@ -933,9 +935,11 @@ class _DevTaskDetailViewState extends ConsumerState<DevTaskDetailView> {
         ),
       ),
     );
-    titleCtrl.dispose();
-    descCtrl.dispose();
-    stepsCtrl.dispose();
+    Future<void>.delayed(const Duration(milliseconds: 400), () {
+      titleCtrl.dispose();
+      descCtrl.dispose();
+      stepsCtrl.dispose();
+    });
 
     if (reported == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1095,8 +1099,10 @@ class _DevTaskDetailViewState extends ConsumerState<DevTaskDetailView> {
         },
       ),
     );
-    reasonCtrl.dispose();
-    notesCtrl.dispose();
+    Future<void>.delayed(const Duration(milliseconds: 400), () {
+      reasonCtrl.dispose();
+      notesCtrl.dispose();
+    });
 
     if (transferred == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
