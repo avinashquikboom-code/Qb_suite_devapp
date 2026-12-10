@@ -908,6 +908,47 @@ class _DevChatRoomViewState extends ConsumerState<DevChatRoomView> {
         ),
         actions: [
           IconButton(
+            onPressed: () async {
+              final members = (_conversation?['members'] as List? ?? []);
+              final me = members.cast<Map?>().firstWhere(
+                (m) => m?['employeeId'] == _myEmployeeId,
+                orElse: () => null,
+              );
+              final currentlyMuted = me?['mutedNotifications'] == true;
+              final nextMuted = !currentlyMuted;
+              final messenger = ScaffoldMessenger.of(context);
+              try {
+                await ref
+                    .read(devChatRepositoryProvider)
+                    .setConversationMuted(widget.conversationId, nextMuted);
+                if (me != null) me['mutedNotifications'] = nextMuted;
+                if (mounted) {
+                  setState(() {});
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        nextMuted
+                            ? 'Conversation muted'
+                            : 'Conversation unmuted',
+                      ),
+                    ),
+                  );
+                }
+              } catch (_) {}
+            },
+            icon: Icon(
+              ((_conversation?['members'] as List? ?? []).cast<Map?>().firstWhere(
+                        (m) => m?['employeeId'] == _myEmployeeId,
+                        orElse: () => null,
+                      )?['mutedNotifications'] ==
+                  true)
+                  ? Remix.notification_off_line
+                  : Remix.notification_3_line,
+              size: 20,
+            ),
+            tooltip: 'Mute / Unmute Notifications',
+          ),
+          IconButton(
             onPressed: () => setState(() => _searchOpen = !_searchOpen),
             icon: const Icon(Remix.search_line, size: 20),
           ),

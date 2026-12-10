@@ -121,11 +121,13 @@ class _DevProjectsViewState extends ConsumerState<DevProjectsView> {
                         final already = existingIds.contains(id);
                         final selected = selectedEmpId == id;
                         final name = ('${m['fullName'] ?? '${m['firstName'] ?? ''} ${m['lastName'] ?? ''}'}').trim();
-                        return ListTile(
-                          dense: true,
-                          enabled: !already,
-                          selected: selected,
-                          selectedTileColor: AppColors.lightPrimary,
+                        return Material(
+                          type: MaterialType.transparency,
+                          child: ListTile(
+                            dense: true,
+                            enabled: !already,
+                            selected: selected,
+                            selectedTileColor: AppColors.lightPrimary,
                           title: Text('$name (${m['employeeCode'] ?? ''})'),
                           subtitle: Text(
                             already
@@ -140,6 +142,7 @@ class _DevProjectsViewState extends ConsumerState<DevProjectsView> {
                           onTap: already
                               ? null
                               : () => setModalState(() => selectedEmpId = id),
+                          ),
                         );
                       },
                     ),

@@ -307,6 +307,38 @@ class DevChatRepository {
     });
   }
 
+  Future<Map<String, dynamic>> getNotificationPreferences() {
+    return _guard(() async {
+      final res = await _dio.get('/dev-app/chat/notification-preferences');
+      return _mapFrom(res.data);
+    });
+  }
+
+  Future<Map<String, dynamic>> updateNotificationPreferences(
+    Map<String, dynamic> body,
+  ) {
+    return _guard(() async {
+      final res = await _dio.patch(
+        '/dev-app/chat/notification-preferences',
+        data: body,
+      );
+      return _mapFrom(res.data);
+    });
+  }
+
+  Future<Map<String, dynamic>> setConversationMuted(
+    int conversationId,
+    bool muted,
+  ) {
+    return _guard(() async {
+      final res = await _dio.patch(
+        '/dev-app/chat/conversations/$conversationId/mute',
+        data: {'muted': muted},
+      );
+      return _mapFrom(res.data);
+    });
+  }
+
   Future<Map<String, dynamic>> getAttachmentConfig() {
     return _guard(() async {
       final res = await _dio.get('/dev-app/chat/attachments/config');

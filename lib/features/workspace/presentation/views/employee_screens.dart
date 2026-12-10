@@ -7,6 +7,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/app_currency.dart';
 import '../../data/production_api.dart';
+import '../../../dev_chat/presentation/views/dev_chat_notification_settings_view.dart';
 import '../providers/production_providers.dart';
 
 class EditProfileScreen extends ConsumerStatefulWidget {
@@ -1604,7 +1605,7 @@ class AccountSettingsScreen extends StatelessWidget {
           const SizedBox(height: 28),
           _header('Preferences'),
           _group([
-            _tile(context, 'Notifications', 'Manage app alerts', Remix.notification_3_line, null),
+            _tile(context, 'Notifications', 'Manage chat & app alerts', Remix.notification_3_line, const DevChatNotificationSettingsView()),
             _tile(context, 'Language', 'English (US)', Remix.translate_2, null),
           ]),
           const SizedBox(height: 28),

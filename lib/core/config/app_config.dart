@@ -1,5 +1,6 @@
 abstract final class AppConfig {
-  static const title = 'QB Suite Development';
-  static const loginEndpoint = '/mobile/auth/login/employee';
-  static const allowedRoles = {'EMPLOYEE'};
+  static const title = 'QB Company Admin';
+  static const loginEndpoint = '/mobile/auth/login/company-admin';
+  static const companyAdminLoginEndpoint = '/mobile/auth/login/company-admin';
+  static const allowedRoles = {'COMPANY_ADMIN'};
 }

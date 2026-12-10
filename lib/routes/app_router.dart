@@ -8,6 +8,7 @@ import '../features/auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../features/auth/presentation/views/login_view.dart';
 import '../features/auth/presentation/views/splash_view.dart';
 import '../features/dashboard/presentation/providers/dashboard_providers.dart';
+import '../features/company_admin/presentation/views/company_admin_shell_view.dart';
 import '../features/dev_workspace/presentation/views/dev_shell_view.dart';
 import '../features/notifications/presentation/views/notifications_view.dart';
 import '../features/profile/presentation/views/profile_view.dart';
@@ -19,7 +20,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   ref.listen(authViewModelProvider, (_, next) => refresh.value++);
   final router = GoRouter(
     navigatorKey: EmployeePushNotifications.navigatorKey,
-    initialLocation: '/splash',
+    initialLocation: '/',
     refreshListenable: refresh,
     redirect: (context, route) {
       final auth = ref.read(authViewModelProvider);
@@ -64,7 +65,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/',
             name: RouteNames.dashboard,
-            builder: (_, state) => const DevShellView(),
+            builder: (_, state) => const _RoleAwareHomeShell(),
             routes: [
               GoRoute(
                 path: 'features/:id',
@@ -144,4 +145,17 @@ class _FeatureView extends ConsumerWidget {
           ),
     ),
   );
+}
+
+class _RoleAwareHomeShell extends ConsumerWidget {
+  const _RoleAwareHomeShell();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(authViewModelProvider).asData?.value;
+    if (session != null && session.isCompanyAdmin) {
+      return const CompanyAdminShellView();
+    }
+    return const DevShellView();
+  }
 }

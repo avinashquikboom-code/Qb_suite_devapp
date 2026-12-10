@@ -9,6 +9,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/dev_chat/data/dev_chat_repository.dart';
+import '../features/dev_chat/presentation/views/dev_chat_room_view.dart';
 import '../features/workspace/data/production_api.dart';
 import '../features/workspace/presentation/views/production_pages.dart';
 import '../firebase_options.dart';
@@ -40,6 +42,9 @@ class EmployeePushNotifications {
   StreamSubscription<String>? _tokenSubscription;
   // A notification tapped before the session/navigator was ready (e.g. cold start).
   int? _pendingWorkId;
+  int? _pendingChatConversationId;
+  final _chatPushCtrl = StreamController<Map<String, dynamic>>.broadcast();
+  Stream<Map<String, dynamic>> get chatPushEvents => _chatPushCtrl.stream;
 
   Future<void> initialize() async {
     if (_initialized) return;
@@ -115,6 +120,11 @@ class EmployeePushNotifications {
       _pendingWorkId = null;
       unawaited(_openTask(pending));
     }
+    final pendingChat = _pendingChatConversationId;
+    if (pendingChat != null) {
+      _pendingChatConversationId = null;
+      unawaited(_openChatConversation(pendingChat));
+    }
   }
 
   Future<void> _register(Dio dio, String token) async {
@@ -123,7 +133,7 @@ class EmployeePushNotifications {
       data: {
         'token': token,
         'platform': Platform.isIOS ? 'IOS' : 'ANDROID',
-        'deviceType': 'PRODUCTION_APP',
+        'deviceType': 'DEV_APP',
       },
     );
   }
@@ -153,24 +163,32 @@ class EmployeePushNotifications {
     final body =
         message.notification?.body ?? message.data['body']?.toString() ?? '';
     if (body.isEmpty && title == 'QB Suite') return;
+
+    final nType = '${message.data['notificationType'] ?? message.data['type'] ?? ''}';
+    if (nType.startsWith('CHAT_') && !_chatPushCtrl.isClosed) {
+      _chatPushCtrl.add(Map<String, dynamic>.from(message.data));
+    }
+    final playSound = message.data['soundEnabled'] != 'false';
+
     await _local.show(
       message.messageId?.hashCode ??
           DateTime.now().millisecondsSinceEpoch ~/ 1000,
       title,
       body,
-      const NotificationDetails(
+      NotificationDetails(
         android: AndroidNotificationDetails(
           'quikboom_notifications',
           'QB Suite Notifications',
-          channelDescription: 'Attendance and work updates',
+          channelDescription: 'Development tasks, projects, and team chat',
           importance: Importance.high,
           priority: Priority.high,
+          playSound: playSound,
           icon: '@drawable/ic_notification',
         ),
         iOS: DarwinNotificationDetails(
           presentAlert: true,
           presentBadge: true,
-          presentSound: true,
+          presentSound: playSound,
         ),
       ),
       payload: jsonEncode(message.data),
@@ -187,14 +205,44 @@ class EmployeePushNotifications {
     }
   }
 
-  /// Task Approved opens that task in My Work; everything else keeps the existing behaviour.
+  /// Task Approved opens that task in My Work; Chat notifications open the conversation.
   void _handleTap(Map<String, dynamic> data) {
+    final convId = int.tryParse('${data['conversationId'] ?? ''}');
+    final nType = '${data['notificationType'] ?? data['type'] ?? ''}';
+    if (convId != null && (nType.startsWith('CHAT_') || nType == 'DEV_CHAT')) {
+      unawaited(_openChatConversation(convId));
+      return;
+    }
     final workId = int.tryParse('${data['workId'] ?? ''}');
     if ('${data['type']}' == 'TASK_APPROVED' && workId != null) {
       unawaited(_openTask(workId));
       return;
     }
     _openAttendance();
+  }
+
+  Future<void> _openChatConversation(int conversationId) async {
+    final dio = _dio;
+    final navigator = navigatorKey.currentState;
+    if (dio == null || navigator == null) {
+      _pendingChatConversationId = conversationId;
+      return;
+    }
+    try {
+      final conv = await DevChatRepository(dio).getConversationDetails(conversationId);
+      if (!navigator.mounted) return;
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) => DevChatRoomView(
+            conversationId: conversationId,
+            initialTitle: (conv['title'] ?? 'Team Chat').toString(),
+            initialType: (conv['type'] ?? 'DIRECT').toString(),
+          ),
+        ),
+      );
+    } catch (error) {
+      debugPrint('[FCM][Development] Could not open chat $conversationId: $error');
+    }
   }
 
   Future<void> _openTask(int workId) async {

@@ -336,14 +336,16 @@ class _DevCreateProjectGroupViewState
                             final id = int.parse('${m['id']}');
                             final checked = _selectedMemberIds.contains(id);
                             final desig = (m['designation'] is Map ? m['designation']['name'] : m['roleName']) ?? 'Developer';
-                            return Container(
-                              margin: const EdgeInsets.only(bottom: 8),
-                              decoration: BoxDecoration(
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Material(
                                 color: Colors.white,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: AppColors.border),
-                              ),
-                              child: CheckboxListTile(
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  side: const BorderSide(color: AppColors.border),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: CheckboxListTile(
                                 value: checked,
                                 activeColor: AppColors.primary,
                                 onChanged: (v) {
@@ -363,6 +365,7 @@ class _DevCreateProjectGroupViewState
                                   '$desig · ${m['isOnline'] == true ? 'Online' : 'Offline'}',
                                   style: AppTypography.inter(fontSize: 11.5, color: AppColors.textSecondary),
                                 ),
+                              ),
                               ),
                             );
                           }),

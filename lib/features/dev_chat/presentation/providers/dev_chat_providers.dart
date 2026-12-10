@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import '../../../../core/config/environment.dart';
+import '../../../../core/employee_push_notifications.dart';
 import '../../../../core/logging/dev_logger.dart';
 import '../../../../core/storage/session_store.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
@@ -26,10 +27,12 @@ final devChatUnreadCountProvider = FutureProvider<int>((ref) async {
   final sub1 = socket.conversationUpdated.listen((_) => ref.invalidateSelf());
   final sub2 = socket.messageNew.listen((_) => ref.invalidateSelf());
   final sub3 = socket.messageRead.listen((_) => ref.invalidateSelf());
+  final sub4 = EmployeePushNotifications.instance.chatPushEvents.listen((_) => ref.invalidateSelf());
   ref.onDispose(() {
     sub1.cancel();
     sub2.cancel();
     sub3.cancel();
+    sub4.cancel();
   });
 
   try {

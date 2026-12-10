@@ -149,18 +149,23 @@ class QbSplashBody extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 24),
-            Text(
-              'QB Suite Development',
-              style: AppTypography.inter(
-                fontSize: 26,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
-                letterSpacing: -0.5,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'QB Company Admin',
+                maxLines: 1,
+                softWrap: false,
+                style: AppTypography.inter(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                  letterSpacing: -0.5,
+                ),
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              'Your Business Suite',
+              'Company Admin Suite',
               style: AppTypography.inter(
                 fontSize: 14,
                 fontWeight: FontWeight.w500,

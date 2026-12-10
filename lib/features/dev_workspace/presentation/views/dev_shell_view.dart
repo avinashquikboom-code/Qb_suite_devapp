@@ -417,20 +417,24 @@ class _DevDrawer extends ConsumerWidget {
 
   Widget _tile(String title, IconData icon) {
     final active = selected == title;
-    return ListTile(
-      dense: true,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      tileColor: active ? AppColors.lightPrimary : null,
-      leading: Icon(icon, size: 20, color: active ? AppColors.primary : AppColors.textSecondary),
-      title: Text(
-        title,
-        style: AppTypography.inter(
-          fontSize: 14,
-          fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-          color: active ? AppColors.darkPrimary : AppColors.textPrimary,
+    return Material(
+      color: active ? AppColors.lightPrimary : Colors.transparent,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        dense: true,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        leading: Icon(icon, size: 20, color: active ? AppColors.primary : AppColors.textSecondary),
+        title: Text(
+          title,
+          style: AppTypography.inter(
+            fontSize: 14,
+            fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+            color: active ? AppColors.darkPrimary : AppColors.textPrimary,
+          ),
         ),
+        onTap: () => onSelect(title),
       ),
-      onTap: () => onSelect(title),
     );
   }
 
