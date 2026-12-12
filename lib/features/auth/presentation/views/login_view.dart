@@ -111,7 +111,7 @@ class _LoginViewState extends ConsumerState<LoginView> {
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
                                   child: Text(
-                                    'COMPANY ADMIN PORTAL',
+                                    'DEV EMPLOYEE WORKFORCE PORTAL',
                                     style: AppTypography.inter(
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w700,

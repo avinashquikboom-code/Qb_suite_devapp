@@ -378,13 +378,15 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
+    await container.read(authViewModelProvider.future);
     final router = container.read(appRouterProvider);
     final target = '/profile';
     router.go(target);
     await tester.pumpWidget(
       UncontrolledProviderScope(container: container, child: const App()),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Choose your login type to continue'), findsOneWidget);
     expect(
       router.routeInformationProvider.value.uri.queryParameters['from'],

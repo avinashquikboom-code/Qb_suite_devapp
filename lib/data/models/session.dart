@@ -19,15 +19,7 @@ class Session {
   final String? userId;
   final String? employeeId;
 
-  bool get isCompanyAdmin =>
-      workspaceRole == 'COMPANY_ADMIN' ||
-      workspaceRole == 'DEPARTMENT_HEAD' ||
-      workspaceRole == 'SUPER_ADMIN' ||
-      role.toUpperCase() == 'COMPANY_ADMIN' ||
-      role.toUpperCase() == 'DEPARTMENT_HEAD';
-
-  bool hasPermission(String permission) =>
-      workspaceRole == 'SUPER_ADMIN' || permissions.contains(permission);
+  bool hasPermission(String permission) => permissions.contains(permission);
 
   Map<String, dynamic> toJson() => {
     'accessToken': accessToken,

@@ -4,8 +4,8 @@ import '../../../core/config/app_config.dart';
 import '../../../core/errors/app_failure.dart';
 import '../domain/session.dart';
 
-const companyAdminAccessRestrictedMessage =
-    'Access Restricted. This application is available only to Company Admin accounts.';
+const developmentAccessRestrictedMessage =
+    'Access Restricted. This application is available only to Development Department employees.';
 
 class AuthService {
   AuthService(this._dio);
@@ -14,7 +14,7 @@ class AuthService {
   Future<Session> signIn(String email, String password) async {
     try {
       final response = await _dio.post<Object?>(
-        AppConfig.companyAdminLoginEndpoint,
+        AppConfig.loginEndpoint,
         data: {'email': loginIdentifier(email), 'password': password},
         options: Options(extra: {'public': true}),
       );
@@ -34,31 +34,24 @@ class AuthService {
         throw const AppFailure('Invalid sign-in response.');
       }
 
-      // Mandatory backend Company Admin verification via GET /company-admin/me.
-      final companyAdminInfo = await _verifyCompanyAdmin(token);
-      final workspaceRole =
-          companyAdminInfo?['workspaceRole']?.toString().toUpperCase() ?? '';
-      if (companyAdminInfo == null || workspaceRole != 'COMPANY_ADMIN') {
-        throw const AppFailure(companyAdminAccessRestrictedMessage);
+      final role = user['role']?.toString().trim().toUpperCase() ?? '';
+      if (!AppConfig.allowedRoles.contains(role)) {
+        throw const AppFailure(developmentAccessRestrictedMessage);
       }
 
-      final perms = companyAdminInfo['permissions'] is List
-          ? (companyAdminInfo['permissions'] as List)
-              .map((e) => e.toString())
-              .toList()
-          : const <String>[];
+      // Mandatory backend Development Department verification via GET /dev-app/me.
+      final isDevAuthorized = await _verifyDevelopmentDepartment(token);
+      if (!isDevAuthorized) {
+        throw const AppFailure(developmentAccessRestrictedMessage);
+      }
 
       return Session(
         accessToken: token,
         email: user['email']?.toString() ?? email.trim(),
-        role: 'COMPANY_ADMIN',
-        workspaceRole: 'COMPANY_ADMIN',
-        permissions: perms,
+        role: user['role']?.toString() ?? 'EMPLOYEE',
         refreshToken: refreshToken is String ? refreshToken : null,
         userId: user['id']?.toString(),
-        employeeId:
-            companyAdminInfo['employeeId']?.toString() ??
-            user['employeeId']?.toString(),
+        employeeId: user['employeeId']?.toString(),
       );
     } on DioException catch (error) {
       final message = _serverMessage(error);
@@ -68,7 +61,7 @@ class AuthService {
         );
       }
       if (error.response?.statusCode == 403) {
-        throw AppFailure(message ?? companyAdminAccessRestrictedMessage);
+        throw AppFailure(message ?? developmentAccessRestrictedMessage);
       }
       if (message != null) throw AppFailure(message);
       throw error.error is AppFailure
@@ -77,22 +70,15 @@ class AuthService {
     }
   }
 
-  Future<Map<String, dynamic>?> _verifyCompanyAdmin(String token) async {
+  Future<bool> _verifyDevelopmentDepartment(String token) async {
     try {
       final response = await _dio.get<Object?>(
-        '/company-admin/me',
+        '/dev-app/me',
         options: Options(extra: {'bearer': token}),
       );
-      if (response.statusCode == 200 && response.data is Map) {
-        final data = response.data as Map;
-        if (data['data'] is Map) {
-          return Map<String, dynamic>.from(data['data'] as Map);
-        }
-        return Map<String, dynamic>.from(data);
-      }
-      return null;
+      return response.statusCode == 200;
     } on DioException {
-      return null;
+      return false;
     }
   }
 
