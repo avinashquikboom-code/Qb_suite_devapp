@@ -986,6 +986,22 @@ class _DevIssueDetailViewState extends ConsumerState<DevIssueDetailView> {
                             style: AppTypography.regular.copyWith(
                                 fontSize: 12.5, color: AppColors.textSecondary),
                           ),
+                          if (_issue['relatedTask'] is Map) ...[
+                            const SizedBox(height: 6),
+                            _MiniTag(
+                              label:
+                                  'Linked Task #${_issue['relatedTask']['id']} · ${_issue['relatedTask']['title'] ?? ''}',
+                              highlight: true,
+                            ),
+                          ],
+                          if (_issue['reportedByName'] != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              'Reported by ${_issue['reportedByName']}',
+                              style: AppTypography.regular.copyWith(
+                                  fontSize: 12, color: AppColors.textSecondary),
+                            ),
+                          ],
                           if (isFeature &&
                               _issue['featureApprovalStatus'] != null) ...[
                             const SizedBox(height: 6),
@@ -1003,6 +1019,20 @@ class _DevIssueDetailViewState extends ConsumerState<DevIssueDetailView> {
                           if (_issue['reproductionSteps'] != null) ...[
                             const SizedBox(height: 8),
                             Text('Steps: ${_issue['reproductionSteps']}',
+                                style: AppTypography.regular.copyWith(
+                                    fontSize: 12.5,
+                                    color: AppColors.textSecondary)),
+                          ],
+                          if (_issue['expectedResult'] != null) ...[
+                            const SizedBox(height: 6),
+                            Text('Expected: ${_issue['expectedResult']}',
+                                style: AppTypography.regular.copyWith(
+                                    fontSize: 12.5,
+                                    color: AppColors.textSecondary)),
+                          ],
+                          if (_issue['actualResult'] != null) ...[
+                            const SizedBox(height: 6),
+                            Text('Actual: ${_issue['actualResult']}',
                                 style: AppTypography.regular.copyWith(
                                     fontSize: 12.5,
                                     color: AppColors.textSecondary)),
