@@ -7,6 +7,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../../data/repositories/dev_repository.dart';
+import '../widgets/dev_attachments_section.dart';
 
 const _taskStatuses = [
   'TODO',
@@ -623,6 +624,7 @@ class _CreateTaskSheetState extends ConsumerState<_CreateTaskSheet> {
   int? _assigneeId;
   DateTime? _startDate;
   DateTime? _dueDate;
+  List<Map<String, dynamic>> _attachments = [];
   bool _saving = false;
 
   @override
@@ -654,6 +656,7 @@ class _CreateTaskSheetState extends ConsumerState<_CreateTaskSheet> {
             dueDate: _dueDate?.toIso8601String(),
             estimatedHours: double.tryParse(_hours.text.trim()),
             notes: _notes.text.trim(),
+            attachments: _attachments,
           );
       if (mounted) {
         Navigator.pop(context, true);
@@ -801,6 +804,12 @@ class _CreateTaskSheetState extends ConsumerState<_CreateTaskSheet> {
             ),
             const SizedBox(height: 10),
             AppTextField(label: 'Additional Notes', controller: _notes),
+            const SizedBox(height: 10),
+            DevAttachmentsSection(
+              repository: ref.read(devRepositoryProvider),
+              attachments: _attachments,
+              onChanged: (next) => setState(() => _attachments = next),
+            ),
             const SizedBox(height: 14),
             AppButton(
               label: _saving ? 'Creating...' : 'Create Task',
@@ -1330,6 +1339,29 @@ class _DevTaskDetailViewState extends ConsumerState<DevTaskDetailView> {
                             ),
                           ),
                     ],
+                    const SizedBox(height: 12),
+                    DevAttachmentsSection(
+                      repository: ref.read(devRepositoryProvider),
+                      attachments: _task['attachments'] is List
+                          ? (_task['attachments'] as List)
+                              .whereType<Map>()
+                              .map((e) => Map<String, dynamic>.from(e))
+                              .toList()
+                          : const [],
+                      onAttachImmediate: (added) async {
+                        await ref
+                            .read(devRepositoryProvider)
+                            .addTaskAttachments(widget.taskId, added);
+                        final fresh = await ref
+                            .read(devRepositoryProvider)
+                            .fetchTaskDetail(widget.taskId);
+                        if (mounted) {
+                          setState(() {
+                            _task = fresh;
+                          });
+                        }
+                      },
+                    ),
                     const SizedBox(height: 12),
                     Text('Comments (${comments.length})',
                         style: AppTypography.inter(

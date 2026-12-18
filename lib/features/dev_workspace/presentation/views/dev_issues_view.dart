@@ -7,6 +7,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../../data/repositories/dev_repository.dart';
+import '../widgets/dev_attachments_section.dart';
 
 const _issueSeverities = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 const _issuePriorities = ['URGENT', 'HIGH', 'MEDIUM', 'LOW'];
@@ -179,6 +180,7 @@ class _DevIssuesViewState extends ConsumerState<DevIssuesView> {
     final expectedCtrl = TextEditingController();
     final actualCtrl = TextEditingController();
     final attachmentUrlCtrl = TextEditingController();
+    List<Map<String, dynamic>> uploadedAttachments = [];
     final notesCtrl = TextEditingController();
 
     var saving = false;
@@ -311,6 +313,14 @@ class _DevIssuesViewState extends ConsumerState<DevIssuesView> {
                   const SizedBox(height: 10),
                   AppTextField(
                       label: 'Additional Notes', controller: notesCtrl),
+                  const SizedBox(height: 10),
+                  DevAttachmentsSection(
+                    repository: ref.read(devRepositoryProvider),
+                    attachments: uploadedAttachments,
+                    onChanged: (next) => setSheetState(() {
+                      uploadedAttachments = next;
+                    }),
+                  ),
                   const SizedBox(height: 12),
                   AppButton(
                     label: saving ? 'Submitting...' : 'Submit Issue',
@@ -339,12 +349,21 @@ class _DevIssuesViewState extends ConsumerState<DevIssuesView> {
                                     notes: notesCtrl.text.trim(),
                                     severity: severity,
                                     priority: priority,
-                                    attachmentsJson: url.isNotEmpty
+                                    attachmentsJson: [
+                                      ...uploadedAttachments,
+                                      if (url.isNotEmpty)
+                                        {
+                                          'name': 'Attachment',
+                                          'url': url,
+                                        },
+                                    ].isNotEmpty
                                         ? [
-                                            {
-                                              'name': 'Attachment',
-                                              'url': url,
-                                            }
+                                            ...uploadedAttachments,
+                                            if (url.isNotEmpty)
+                                              {
+                                                'name': 'Attachment',
+                                                'url': url,
+                                              },
                                           ]
                                         : null,
                                   );
@@ -1069,6 +1088,29 @@ class _DevIssueDetailViewState extends ConsumerState<DevIssueDetailView> {
                             ),
                           ),
                     ],
+                    const SizedBox(height: 12),
+                    DevAttachmentsSection(
+                      repository: ref.read(devRepositoryProvider),
+                      attachments: _issue['attachmentsJson'] is List
+                          ? (_issue['attachmentsJson'] as List)
+                              .whereType<Map>()
+                              .map((e) => Map<String, dynamic>.from(e))
+                              .toList()
+                          : const [],
+                      onAttachImmediate: (added) async {
+                        await ref
+                            .read(devRepositoryProvider)
+                            .addIssueAttachments(widget.issueId, added);
+                        final fresh = await ref
+                            .read(devRepositoryProvider)
+                            .fetchIssueDetail(widget.issueId);
+                        if (mounted) {
+                          setState(() {
+                            _issue = fresh;
+                          });
+                        }
+                      },
+                    ),
                     const SizedBox(height: 12),
                     Text('Comments (${comments.length})',
                         style: AppTypography.inter(

@@ -123,6 +123,7 @@ class DevRepository {
     String? dueDate,
     double? estimatedHours,
     String? notes,
+    List<Map<String, dynamic>>? attachments,
   }) => _guard(() async {
     final res = await _dio.post('/dev-app/tasks', data: {
       'projectId': projectId,
@@ -136,6 +137,7 @@ class DevRepository {
       if (dueDate != null && dueDate.isNotEmpty) 'dueDate': dueDate,
       'estimatedHours': ?estimatedHours,
       if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      if (attachments != null && attachments.isNotEmpty) 'attachments': attachments,
       'source': 'DEV_APP',
     });
     final d = _unwrap(res.data);
@@ -343,6 +345,33 @@ class DevRepository {
       }
       rethrow;
     }
+  });
+
+  Future<Map<String, dynamic>> uploadDevAttachment(
+    String filePath, {
+    String? fileName,
+    void Function(int sent, int total)? onSendProgress,
+  }) => _guard(() async {
+    final formData = FormData.fromMap({
+      'file': await MultipartFile.fromFile(filePath, filename: fileName),
+    });
+    final res = await _dio.post(
+      '/dev-app/attachments',
+      data: formData,
+      onSendProgress: onSendProgress,
+    );
+    final d = _unwrap(res.data);
+    return d is Map ? Map<String, dynamic>.from(d) : {};
+  });
+
+  Future<void> addTaskAttachments(
+    int taskId,
+    List<Map<String, dynamic>> attachments,
+  ) => _guard(() async {
+    await _dio.post(
+      '/dev-app/tasks/$taskId/attachments',
+      data: {'attachments': attachments},
+    );
   });
 
   Future<void> createIssue({
