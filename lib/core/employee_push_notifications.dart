@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 
 import '../features/dev_chat/data/dev_chat_repository.dart';
 import '../features/dev_chat/presentation/views/dev_chat_room_view.dart';
+import '../features/dev_workspace/presentation/views/dev_issues_view.dart';
 import '../features/workspace/data/production_api.dart';
 import '../features/workspace/presentation/views/production_pages.dart';
 import '../firebase_options.dart';
@@ -43,6 +44,7 @@ class EmployeePushNotifications {
   // A notification tapped before the session/navigator was ready (e.g. cold start).
   int? _pendingWorkId;
   int? _pendingChatConversationId;
+  int? _pendingIssueId;
   final _chatPushCtrl = StreamController<Map<String, dynamic>>.broadcast();
   Stream<Map<String, dynamic>> get chatPushEvents => _chatPushCtrl.stream;
 
@@ -124,6 +126,11 @@ class EmployeePushNotifications {
     if (pendingChat != null) {
       _pendingChatConversationId = null;
       unawaited(_openChatConversation(pendingChat));
+    }
+    final pendingIssue = _pendingIssueId;
+    if (pendingIssue != null) {
+      _pendingIssueId = null;
+      unawaited(_openIssue(pendingIssue));
     }
   }
 
@@ -213,6 +220,11 @@ class EmployeePushNotifications {
       unawaited(_openChatConversation(convId));
       return;
     }
+    final issueId = int.tryParse('${data['issueId'] ?? ''}');
+    if (issueId != null) {
+      unawaited(_openIssue(issueId));
+      return;
+    }
     final workId = int.tryParse('${data['workId'] ?? ''}');
     if ('${data['type']}' == 'TASK_APPROVED' && workId != null) {
       unawaited(_openTask(workId));
@@ -243,6 +255,19 @@ class EmployeePushNotifications {
     } catch (error) {
       debugPrint('[FCM][Development] Could not open chat $conversationId: $error');
     }
+  }
+
+  Future<void> _openIssue(int issueId) async {
+    final navigator = navigatorKey.currentState;
+    if (_dio == null || navigator == null) {
+      _pendingIssueId = issueId;
+      return;
+    }
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => DevIssueDetailView(issueId: issueId),
+      ),
+    );
   }
 
   Future<void> _openTask(int workId) async {
